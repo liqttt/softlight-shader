@@ -1,0 +1,639 @@
+schema = 1
+id = "softlight"
+name = "Softlight"
+version = "2.3.0"
+api = "0.2"
+description = "Complete 1:1 native Horizon Shader API 0.2 port of Mellow Shader v3.5 (MIT/Apache-2.0, original by TheCMK): all 6 color schemes, 8 tonemap operators, flat & wispy clouds, aurora, stars, rainbows, atmospheric & border fog, waving foliage & water, puddles, LabPBR, colored lights, weather, bloom, CAS, and Purkinje."
+authors = ["TheCMK (original Mellow)", "Horizon Port"]
+license = "MIT OR Apache-2.0"
+shared = ["common.wgsl"]
+
+[frame]
+fog = "pack"
+
+[shadow]
+resolution = 1024
+distance = 96.0
+option = "dynamic_shadows"
+
+[sky]
+file = "sky.wgsl"
+name = "Mellow Sky & Clouds"
+clouds = false
+sun = false
+moon = false
+stars = false
+
+[vertex]
+file = "vertex.wgsl"
+name = "Wavy Blocks"
+
+[material]
+file = "material.wgsl"
+name = "Mellow Terrain & Water"
+
+[entity]
+file = "entity.wgsl"
+name = "Mellow Entities"
+
+[weather]
+file = "weather.wgsl"
+name = "Mellow Weather"
+
+[[post]]
+file = "post/sky_clouds_fog.wgsl"
+name = "Fog, Rainbows & SSAO"
+
+[[post]]
+file = "post/bloom.wgsl"
+name = "Mellow Bloom"
+
+[tonemap]
+file = "tonemap.wgsl"
+name = "Tonemap, CAS & Color Grading"
+
+[[textures]]
+id = "noisetex"
+file = "textures/cloud_noise.png"
+filter = "linear"
+wrap = "repeat"
+
+[[textures]]
+id = "watertex"
+file = "textures/water.png"
+filter = "linear"
+wrap = "repeat"
+
+# Exact block categories from Mellow v3.5 block.properties:
+# 10002 -> id 1: Full-blocks that wave (leaves, vines, hanging moss)
+[[materials]]
+id = 1
+blocks = [
+    "*_leaves",
+    "azalea_leaves",
+    "flowering_azalea_leaves",
+    "mangrove_leaves",
+    "cherry_leaves",
+    "pale_oak_leaves",
+    "vine",
+    "pale_hanging_moss"
+]
+
+# 10004 -> id 2: 1-block tall waving plants with UP normal & bottom darkening
+[[materials]]
+id = 2
+blocks = [
+    "short_grass",
+    "grass",
+    "fern",
+    "dandelion",
+    "poppy",
+    "blue_orchid",
+    "allium",
+    "azure_bluet",
+    "*_tulip",
+    "oxeye_daisy",
+    "cornflower",
+    "lily_of_the_valley",
+    "wither_rose",
+    "closed_eyeblossom",
+    "open_eyeblossom",
+    "sweet_berry_bush",
+    "*_sapling",
+    "bush",
+    "firefly_bush",
+    "beetroots",
+    "potatoes",
+    "carrots",
+    "wheat",
+    "melon_stem",
+    "pumpkin_stem",
+    "cactus_flower",
+    "short_dry_grass",
+    "tall_dry_grass"
+]
+
+# 10003 -> id 3: Non-waving plants with UP normal (no directional lighting)
+[[materials]]
+id = 3
+blocks = [
+    "tall_seagrass",
+    "seagrass",
+    "kelp",
+    "kelp_plant",
+    "attached_melon_stem",
+    "attached_pumpkin_stem",
+    "lily_pad",
+    "nether_wart",
+    "crimson_roots",
+    "nether_sprouts",
+    "warped_roots",
+    "sugar_cane",
+    "brown_mushroom",
+    "red_mushroom",
+    "cobweb",
+    "dead_bush",
+    "weeping_vines",
+    "weeping_vines_plant",
+    "twisting_vines",
+    "twisting_vines_plant"
+]
+
+# 10005 -> id 4: 2-block tall waving plants (lower half)
+[[materials]]
+id = 4
+blocks = [
+    "large_fern:half=lower",
+    "tall_grass:half=lower",
+    "peony:half=lower",
+    "rose_bush:half=lower",
+    "lilac:half=lower",
+    "sunflower:half=lower",
+    "pitcher_plant:half=lower"
+]
+
+# 10006 -> id 5: 2-block tall waving plants (upper half)
+[[materials]]
+id = 5
+blocks = [
+    "large_fern:half=upper",
+    "tall_grass:half=upper",
+    "peony:half=upper",
+    "rose_bush:half=upper",
+    "lilac:half=upper",
+    "sunflower:half=upper",
+    "pitcher_plant:half=upper"
+]
+
+# 10007 -> id 7: End portal & End gateway starry shader
+[[materials]]
+id = 7
+blocks = ["end_portal", "end_gateway"]
+
+# Exact colored block light definitions from Mellow v3.5 block.properties & voxelisation.glsl:
+# 10021 Red: hsv(0.0, 1.0, 1.0) -> rgb(1.0, 0.0, 0.0)
+[[lights]]
+color = [1.0, 0.05, 0.05]
+blocks = ["redstone_torch", "redstone_wall_torch", "redstone_ore:lit=true", "deepslate_redstone_ore:lit=true"]
+
+# 10022 Orange: hsv(0.07, 0.7, 1.0) -> rgb(1.0, 0.594, 0.3)
+[[lights]]
+color = [1.0, 0.60, 0.30]
+blocks = ["torch", "wall_torch", "lantern", "jack_o_lantern", "fire", "campfire", "lava", "magma_block", "cave_vines", "cave_vines_plant"]
+
+# 10023 Yellow: hsv(0.10, 0.5, 0.8) -> rgb(0.8, 0.64, 0.4)
+[[lights]]
+color = [0.85, 0.68, 0.42]
+blocks = ["redstone_lamp", "glowstone", "ochre_froglight"]
+
+# 10024 Lime: hsv(0.20, 0.75, 0.6) -> rgb(0.51, 0.6, 0.15)
+[[lights]]
+color = [0.51, 0.60, 0.15]
+blocks = ["copper_torch", "copper_wall_torch", "verdant_froglight", "sea_pickle", "ender_chest"]
+
+# 10025 Turquoise: hsv(0.45, 0.2, 0.8) -> rgb(0.64, 0.8, 0.752)
+[[lights]]
+color = [0.64, 0.80, 0.75]
+blocks = ["sea_lantern", "sculk_sensor", "enchanting_table", "glow_lichen"]
+
+# 10026 Blue: hsv(0.55, 0.75, 1.0) -> rgb(0.25, 0.775, 1.0)
+[[lights]]
+color = [0.25, 0.78, 1.0]
+blocks = ["soul_torch", "soul_wall_torch", "soul_campfire", "soul_lantern", "beacon"]
+
+# 10027 Purple: hsv(0.75, 0.5, 1.0) -> rgb(0.75, 0.5, 1.0)
+[[lights]]
+color = [0.75, 0.50, 1.0]
+blocks = ["calibrated_sculk_sensor", "medium_amethyst_bud", "large_amethyst_bud", "amethyst_cluster", "pearlescent_froglight", "end_rod", "nether_portal"]
+
+# Settings UI Pages matching Mellow v3.5 Settings structure
+[[pages]]
+id = "main"
+name = "Softlight (Mellow v3.5)"
+columns = 2
+items = [
+    "dynamic_shadows",
+    "color_scheme",
+    "page:terrain",
+    "page:fog",
+    "page:sky",
+    "page:water",
+    "page:camera",
+    "page:post",
+    "page:pbr",
+    ""
+]
+
+[[pages]]
+id = "terrain"
+name = "Terrain & Lighting"
+description = "Shadows, lightmap falloff, underground lighting, waving blocks, puddles, and colored lights."
+columns = 2
+items = [
+    "dynamic_shadows",
+    "colored_lights",
+    "lm_falloff",
+    "min_light_amount",
+    "lm_flicker",
+    "wavy_blocks",
+    "puddles",
+    "puddle_coverage",
+    "moon_phase_influence",
+    ""
+]
+
+[[pages]]
+id = "fog"
+name = "Fog"
+description = "Border fog, atmospheric fog, End fog, and water fog."
+columns = 2
+items = [
+    "border_fog",
+    "atm_fog",
+    "end_fog",
+    "water_fog"
+]
+
+[[pages]]
+id = "sky"
+name = "Sky"
+description = "Cloud style, double layers, aurora borealis, shader stars, rainbows, and sun/moon shape."
+columns = 2
+items = [
+    "cloud_style",
+    "double_clouds",
+    "aurora",
+    "shader_stars",
+    "rainbows",
+    "round_sun",
+    "sun_below_horizon",
+    ""
+]
+
+[[pages]]
+id = "water"
+name = "Water"
+description = "Water texture mode, wave normals, and sun reflections."
+columns = 2
+items = [
+    "water_mode",
+    "water_waves",
+    "reflect_sun",
+    "water_fog"
+]
+
+[[pages]]
+id = "camera"
+name = "Camera Effects"
+description = "Film grain, vignette, and depth outline."
+columns = 2
+items = [
+    "film_grain",
+    "vignette",
+    "outline",
+    ""
+]
+
+[[pages]]
+id = "post"
+name = "Post Processing"
+description = "Tonemap operator, exposure, vibrance, saturation, contrast, bloom, Purkinje, sharpening, and SSAO."
+columns = 2
+items = [
+    "tonemap_operator",
+    "exposure",
+    "vibrance",
+    "saturation",
+    "contrast",
+    "bloom",
+    "purkinje",
+    "sharpening",
+    "ssao",
+    ""
+]
+
+[[pages]]
+id = "pbr"
+name = "Materials & labPBR"
+description = "Resource-pack LabPBR normal maps, specular reflections, and subsurface scattering."
+columns = 2
+items = [
+    "pbr_normal",
+    "pbr_specular",
+    "sss_strength",
+    ""
+]
+
+# Options (all defaults match Mellow v3.5 verbatim)
+[[options]]
+id = "color_scheme"
+name = "Color Scheme"
+description = "Mellow v3.5 color palette preset."
+type = "choice"
+values = ["Default", "Vanilla Plus", "Muted", "Pastel", "Cool", "Warm"]
+default = "Default"
+
+[[options]]
+id = "dynamic_shadows"
+name = "Dynamic Shadows"
+description = "Real-time sun and moon shadow mapping (Off by default in Mellow v3.5)."
+type = "bool"
+default = false
+
+[[options]]
+id = "colored_lights"
+name = "Colored Lights"
+description = "Tint block light based on nearby light-emitting blocks (Off by default in Mellow v3.5)."
+type = "bool"
+default = false
+
+[[options]]
+id = "lm_falloff"
+name = "Lightmap Strength"
+description = "Block light falloff curve (Mellow default: 1.6)."
+type = "float"
+default = 1.60
+min = 0.0
+max = 2.0
+step = 0.20
+
+[[options]]
+id = "min_light_amount"
+name = "Underground Lighting"
+description = "Minimum ambient light in caves and unlit areas (Mellow default: 0.15)."
+type = "float"
+default = 0.15
+min = 0.0
+max = 0.50
+step = 0.05
+
+[[options]]
+id = "lm_flicker"
+name = "Lightmap Flicker"
+description = "Subtle torch light flickering."
+type = "bool"
+default = false
+
+[[options]]
+id = "wavy_blocks"
+name = "Wavy Blocks"
+description = "Wind animation on leaves, plants, crops, and water surfaces."
+type = "bool"
+default = true
+
+[[options]]
+id = "puddles"
+name = "Water Puddles"
+description = "Reflective rain puddles on flat outdoor surfaces."
+type = "bool"
+default = true
+
+[[options]]
+id = "puddle_coverage"
+name = "Puddle Coverage"
+type = "float"
+default = 0.45
+min = 0.0
+max = 1.0
+step = 0.05
+
+[[options]]
+id = "moon_phase_influence"
+name = "Moon Phase Influence"
+description = "How strongly the moon phase affects night brightness (Mellow default: 0.30)."
+type = "float"
+default = 0.30
+min = 0.0
+max = 1.0
+step = 0.10
+
+[[options]]
+id = "border_fog"
+name = "Border Fog"
+description = "Smoothly fades distant terrain into the sky at the render distance edge."
+type = "bool"
+default = true
+
+[[options]]
+id = "atm_fog"
+name = "Atmospheric Fog"
+description = "Distance atmospheric scattering and horizon haze (Mellow default: 0.25)."
+type = "float"
+default = 0.25
+min = 0.0
+max = 0.50
+step = 0.05
+
+[[options]]
+id = "end_fog"
+name = "End Fog"
+description = "Height-based void fog in The End."
+type = "bool"
+default = true
+
+[[options]]
+id = "water_fog"
+name = "Water Fog"
+description = "Water depth fog strength (Mellow default: 0.30)."
+type = "float"
+default = 0.30
+min = 0.0
+max = 1.0
+step = 0.05
+
+[[options]]
+id = "cloud_style"
+name = "Cloud Style"
+description = "Mellow procedural cloud style (Flat by default)."
+type = "choice"
+values = ["Flat", "Wispy", "Off"]
+default = "Flat"
+
+[[options]]
+id = "double_clouds"
+name = "Double Cloud Layers"
+description = "Adds a second upper wispy cloud layer above flat clouds."
+type = "bool"
+default = false
+
+[[options]]
+id = "aurora"
+name = "Aurora Borealis"
+description = "Nighttime aurora borealis in cold biomes."
+type = "bool"
+default = true
+
+[[options]]
+id = "shader_stars"
+name = "Shader Stars"
+description = "Procedural night sky stars."
+type = "bool"
+default = true
+
+[[options]]
+id = "rainbows"
+name = "Rainbows"
+description = "Subtle rainbow arc after rain clears."
+type = "bool"
+default = true
+
+[[options]]
+id = "round_sun"
+name = "Round Sun and Moon"
+description = "Use round sun & moon instead of tilted square sun & moon."
+type = "bool"
+default = false
+
+[[options]]
+id = "sun_below_horizon"
+name = "Sun Below Horizon"
+description = "Show the sun and moon when below the horizon."
+type = "bool"
+default = false
+
+[[options]]
+id = "water_mode"
+name = "Water Texture Mode"
+description = "Vanilla, Tinted (Mellow default), or Solid water surface."
+type = "choice"
+values = ["Vanilla", "Tinted", "Solid"]
+default = "Tinted"
+
+[[options]]
+id = "water_waves"
+name = "Water Waves"
+description = "Animated normal-mapped ripples on water and puddles."
+type = "bool"
+default = true
+
+[[options]]
+id = "reflect_sun"
+name = "Reflect Sun"
+description = "Reflect the sun and moon on water surfaces."
+type = "bool"
+default = true
+
+[[options]]
+id = "film_grain"
+name = "Film Grain"
+description = "Subtle film grain noise in final output."
+type = "bool"
+default = false
+
+[[options]]
+id = "vignette"
+name = "Vignette"
+description = "Darkening at screen edges (Off by default in Mellow v3.5)."
+type = "bool"
+default = false
+
+[[options]]
+id = "outline"
+name = "Outline"
+description = "Depth-based edge outline effect."
+type = "bool"
+default = false
+
+[[options]]
+id = "tonemap_operator"
+name = "Tonemap Operator"
+description = "HDR to SDR tone mapping curve (Uchimura by default in Mellow v3.5)."
+type = "choice"
+values = ["Uchimura", "ACES Film", "Reinhard Jodie", "ACES Fitted", "Hejl 2015", "Lottes", "AgX Punchy", "PBR Neutral"]
+default = "Uchimura"
+
+[[options]]
+id = "exposure"
+name = "Exposure"
+description = "Pre-tonemap HDR exposure multiplier (Mellow default: 1.70)."
+type = "float"
+default = 1.70
+min = 0.5
+max = 3.0
+step = 0.05
+
+[[options]]
+id = "vibrance"
+name = "Vibrance"
+description = "Post-tonemap selective saturation boost (Mellow default: 1.20)."
+type = "float"
+default = 1.20
+min = 0.5
+max = 2.0
+step = 0.05
+
+[[options]]
+id = "saturation"
+name = "Saturation"
+type = "float"
+default = 1.00
+min = 0.0
+max = 2.0
+step = 0.05
+
+[[options]]
+id = "contrast"
+name = "Contrast"
+type = "float"
+default = 1.00
+min = 0.5
+max = 1.5
+step = 0.05
+
+[[options]]
+id = "bloom"
+name = "Bloom"
+description = "Soft dreamy multi-scale glow across the scene (Mellow default: 0.40)."
+type = "float"
+default = 0.40
+min = 0.0
+max = 1.0
+step = 0.05
+
+[[options]]
+id = "purkinje"
+name = "Purkinje Effect"
+description = "Simulates human night vision rod-cell blue shift in dark areas."
+type = "bool"
+default = false
+
+[[options]]
+id = "sharpening"
+name = "Image Sharpening"
+description = "AMD Contrast Adaptive Sharpening (CAS)."
+type = "bool"
+default = false
+
+[[options]]
+id = "ssao"
+name = "Ambient Occlusion"
+description = "Screen-space ambient occlusion (Off by default in Mellow v3.5)."
+type = "bool"
+default = false
+
+[[options]]
+id = "pbr_normal"
+name = "Normal Mapping"
+description = "Read LabPBR normal and ambient occlusion maps from active resource packs."
+type = "bool"
+default = false
+
+[[options]]
+id = "pbr_specular"
+name = "Specular & Reflections"
+description = "Read LabPBR smoothness, metalness, porosity, subsurface scattering, and emission maps."
+type = "bool"
+default = false
+
+[[options]]
+id = "sss_strength"
+name = "Subsurface Scattering"
+description = "Foliage and LabPBR subsurface scattering strength (Mellow default: 0.70)."
+type = "float"
+default = 0.70
+min = 0.0
+max = 1.0
+step = 0.10
+
+[budget]
+gpu_ms = 2.0
