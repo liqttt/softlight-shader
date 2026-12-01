@@ -1,7 +1,7 @@
 schema = 1
 id = "softlight"
 name = "Softlight"
-version = "2.3.0"
+version = "2.3.1"
 api = "0.2"
 description = "Complete 1:1 native Horizon Shader API 0.2 port of Mellow Shader v3.5 (MIT/Apache-2.0, original by TheCMK): all 6 color schemes, 8 tonemap operators, flat & wispy clouds, aurora, stars, rainbows, atmospheric & border fog, waving foliage & water, puddles, LabPBR, colored lights, weather, bloom, CAS, and Purkinje."
 authors = ["TheCMK (original Mellow)", "Horizon Port"]
@@ -196,9 +196,9 @@ blocks = ["copper_torch", "copper_wall_torch", "verdant_froglight", "sea_pickle"
 color = [0.64, 0.80, 0.75]
 blocks = ["sea_lantern", "sculk_sensor", "enchanting_table", "glow_lichen"]
 
-# 10026 Blue: hsv(0.55, 0.75, 1.0) -> rgb(0.25, 0.775, 1.0)
+# 10026 Blue (Soul fire cyan-blue): distinct from warm orange torches
 [[lights]]
-color = [0.25, 0.78, 1.0]
+color = [0.12, 0.82, 1.0]
 blocks = ["soul_torch", "soul_wall_torch", "soul_campfire", "soul_lantern", "beacon"]
 
 # 10027 Purple: hsv(0.75, 0.5, 1.0) -> rgb(0.75, 0.5, 1.0)
@@ -343,9 +343,9 @@ default = false
 [[options]]
 id = "colored_lights"
 name = "Colored Lights"
-description = "Tint block light based on nearby light-emitting blocks (Off by default in Mellow v3.5)."
+description = "Tint block light based on nearby light-emitting blocks (soul torches, redstone, sea lanterns, etc.)."
 type = "bool"
-default = false
+default = true
 
 [[options]]
 id = "lm_falloff"

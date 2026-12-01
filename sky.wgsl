@@ -6,7 +6,21 @@ override round_sun: bool = false;
 
 // Mellow's procedural night & End sky stars (sky.glsl:87-109, deferred1.fsh:39-43)
 fn get_mellow_stars(dir: vec3<f32>) -> vec3<f32> {
-    return get_mellow_stars_ex(dir, shader_stars);
+    if !shader_stars || dir.y <= 0.0 || (frame.dimension != 0 && frame.dimension != 1) {
+        return vec3<f32>(0.0);
+    }
+    let w = time_weights();
+    let night_vis = select(1.0, w.w * (1.0 - frame.rain), frame.dimension == 0);
+    if night_vis <= 0.001 {
+        return vec3<f32>(0.0);
+    }
+    let star_coord = dir / (dir.y + length(dir.xz)) + vec3<f32>(frame.time * 0.001, 0.0, 0.0);
+    let star_scale = 512.0;
+    let cell = floor(star_coord.xz * star_scale);
+    let vis = smoothstep(0.0, 0.1, star_coord.y) * night_vis;
+    let n = hash21(cell);
+    let s = max(0.0, n - 1.0 + 0.004) * 100.0 * vis * 0.5;
+    return vec3<f32>(0.5) * s;
 }
 
 // Mellow's exact get_aurora using water.png (sky.glsl:111-148)
@@ -56,6 +70,11 @@ fn sky(input: SkyInput) -> vec4<f32> {
     }
     if frame.dimension != 0 {
         return vec4<f32>(col, 1.0);
+    }
+
+    // Underwater: hide sharp sun/moon disk and clouds; water scattering handles underwater ambience
+    if frame.eye_in == 1u {
+        return vec4<f32>(col * 0.25, 1.0);
     }
 
     col += get_mellow_sun_moon(dir, round_sun);

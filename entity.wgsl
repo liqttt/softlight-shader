@@ -1,4 +1,5 @@
 override lm_falloff: f32 = 1.60;
+override colored_lights: bool = true;
 
 fn entity(input: EntityInput) -> Surface {
     let lm_block = pow(max(input.light.x * 1.06667 - 0.0625, 0.0), 4.0001 - lm_falloff);
@@ -20,8 +21,14 @@ fn entity(input: EntityInput) -> Surface {
 
     let ndotl = max(0.0, dot(input.normal, frame.light_direction));
     let static_sh = smoothstep(0.85, 0.96, lm_sky);
-    let torch_col = to_linear(vec3<f32>(1.0, 0.75, 0.5)) * lm_block;
-    var light = torch_col + mix(get_min_light(), sun_ambient, lm_sky) + sun_direct * ndotl * static_sh + input.colored_light;
+    var torch_col = to_linear(vec3<f32>(1.0, 0.75, 0.5));
+    if colored_lights {
+        let grid_col = block_light_color(input.position);
+        if grid_col.a > 0.01 {
+            torch_col = mix(torch_col, grid_col.rgb, clamp(grid_col.a, 0.0, 1.0));
+        }
+    }
+    var light = torch_col * lm_block + mix(get_min_light(), sun_ambient, lm_sky) + sun_direct * ndotl * static_sh + input.colored_light;
     if input.full_light {
         light = vec3<f32>(1.0);
     }

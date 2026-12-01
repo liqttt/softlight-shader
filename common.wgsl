@@ -281,38 +281,39 @@ fn mellow_light_colors() -> LightColors {
     var amb_rise = 0.40;
     var amb_noon = 0.55;
     var amb_set = 0.45;
-    var amb_night = 0.20;
+    var amb_night = 0.29;
 
     var s_rise = vec3<f32>(0.80, 0.60, 0.40);
     var s_noon = vec3<f32>(1.20, 1.10, 1.00);
     var s_set = vec3<f32>(0.80, 0.50, 0.20);
-    var s_moon = vec3<f32>(0.40, 0.40, 0.50);
+    var s_moon = vec3<f32>(0.55, 0.62, 0.82);
 
     if color_scheme == 1u { // Vanilla Plus
-        amb_rise = 0.50; amb_noon = 0.50; amb_set = 0.50; amb_night = 0.30;
+        amb_rise = 0.50; amb_noon = 0.50; amb_set = 0.50; amb_night = 0.34;
         s_rise = vec3<f32>(0.90, 0.73, 0.50);
         s_noon = vec3<f32>(1.05, 1.00, 1.00);
         s_set = vec3<f32>(0.90, 0.73, 0.50);
-        s_moon = vec3<f32>(0.36, 0.36, 0.45);
+        s_moon = vec3<f32>(0.48, 0.52, 0.68);
     } else if color_scheme == 2u { // Muted
-        amb_noon = 0.50; amb_set = 0.50;
+        amb_noon = 0.50; amb_set = 0.50; amb_night = 0.27;
         s_rise = vec3<f32>(0.80, 0.55, 0.35);
         s_noon = vec3<f32>(1.20, 1.10, 0.95);
         s_set = vec3<f32>(0.80, 0.55, 0.35);
-        s_moon = vec3<f32>(0.20, 0.25, 0.35);
+        s_moon = vec3<f32>(0.36, 0.44, 0.60);
     } else if color_scheme == 3u { // Pastel
-        amb_rise = 0.50; amb_noon = 0.56; amb_set = 0.54; amb_night = 0.12;
+        amb_rise = 0.70; amb_noon = 0.75; amb_set = 0.75; amb_night = 0.22;
         s_rise = vec3<f32>(0.86, 0.76, 0.75);
         s_noon = vec3<f32>(0.97, 0.82, 0.77);
         s_set = vec3<f32>(0.94, 0.82, 0.93);
-        s_moon = vec3<f32>(0.18, 0.18, 0.36);
+        s_moon = vec3<f32>(0.34, 0.38, 0.62);
     } else if color_scheme == 4u { // Cool
+        amb_night = 0.29;
         s_rise = vec3<f32>(0.70, 0.67, 0.60);
         s_noon = vec3<f32>(1.00, 0.95, 1.00);
         s_set = vec3<f32>(0.70, 0.67, 0.60);
-        s_moon = vec3<f32>(0.40, 0.45, 0.65);
+        s_moon = vec3<f32>(0.54, 0.62, 0.86);
     } else if color_scheme == 5u { // Warm
-        amb_noon = 0.65; amb_set = 0.55;
+        amb_noon = 0.65; amb_set = 0.55; amb_night = 0.29;
     }
 
     let amb_scalar = amb_rise * w.x + amb_noon * w.y + amb_set * w.z + (amb_night + nv) * w.w;
@@ -329,7 +330,7 @@ fn mellow_light_colors() -> LightColors {
         let moon_phase_factor = cos(f32(frame.moon_phase) / 8.0 * TAU) * mpi_div2 + (1.0 - mpi_div2);
         sun_direct *= moon_phase_factor;
     }
-    sun_direct *= smoothstep(0.0, 0.2, abs(lheight));
+    sun_direct *= smoothstep(0.0, select(0.2, 0.12, lheight < 0.0), abs(lheight));
 
     let desat = (1.0 - frame.rain * 0.5) * (1.0 - frame.thunder * 0.5);
     let darken = (1.0 - frame.rain * 0.5) * (1.0 - frame.thunder * 0.75);
@@ -350,40 +351,20 @@ fn get_sun_glare(dist_dot: f32) -> vec3<f32> {
 
 // Mellow's exact get_end_sky (sky.glsl:150-176)
 fn get_mellow_end_sky(dir: vec3<f32>) -> vec3<f32> {
-    let sky_t = to_linear(vec3<f32>(0.22, 0.13, 0.28));
-    let sky_g1 = to_linear(vec3<f32>(0.00, 0.58, 0.30));
-    let sky_g2 = to_linear(vec3<f32>(0.58, 0.36, 0.10));
+    let sky_t = to_linear(vec3<f32>(0.15, 0.10, 0.20));
+    let sky_g1 = to_linear(vec3<f32>(0.00, 0.45, 0.25));
+    let sky_g2 = to_linear(vec3<f32>(0.45, 0.30, 0.10));
 
     let rot1 = rotate_2d(dir.xz, frame.time * 0.02);
     let rot2 = rotate_2d(dir.xz, -frame.time * 0.007);
     let n1 = fbm_fast_2(rot1 * 160.0);
     let n2 = fbm_fast_2(rot2 * 280.0);
     let vert = 1.0 - abs(dir.y);
-    let sky_g = (sky_g1 * n1 + sky_g2 * n2) * vert * 1.45;
+    let sky_g = (sky_g1 * n1 + sky_g2 * n2) * vert;
 
-    var final_col = sky_t + sky_g * fogify(dir.y + 0.15, 0.06);
-    let void_fade = 1.0 - fogify(max(dir.y + 0.26, 0.0), 0.02);
-    final_col = mix(sky_t * 0.18, final_col, void_fade);
+    var final_col = sky_t + sky_g * fogify(dir.y + 0.2, 0.05);
+    final_col *= 1.0 - fogify(max(dir.y + 0.2, 0.0), 0.02);
     return final_col;
-}
-
-// Mellow's procedural night & End sky stars (sky.glsl:87-109, deferred1.fsh:39-43)
-fn get_mellow_stars_ex(dir: vec3<f32>, enabled: bool) -> vec3<f32> {
-    if !enabled || dir.y <= 0.0 || (frame.dimension != 0 && frame.dimension != 1) {
-        return vec3<f32>(0.0);
-    }
-    let w = time_weights();
-    let night_vis = select(1.0, w.w * (1.0 - frame.rain), frame.dimension == 0);
-    if night_vis <= 0.001 {
-        return vec3<f32>(0.0);
-    }
-    let star_coord = dir / (dir.y + length(dir.xz)) + vec3<f32>(frame.time * 0.001, 0.0, 0.0);
-    let star_scale = 512.0;
-    let cell = floor(star_coord.xz * star_scale);
-    let vis = smoothstep(0.0, 0.1, star_coord.y) * night_vis;
-    let n = hash21(cell);
-    let s = max(0.0, n - 1.0 + 0.004) * 100.0 * vis * 0.5;
-    return vec3<f32>(0.5) * s;
 }
 
 // Mellow's exact get_sky_main (sky.glsl:79-85, 178-193)
@@ -419,33 +400,33 @@ fn get_mellow_sun_moon(dir: vec3<f32>, use_round: bool) -> vec3<f32> {
     if frame.dimension != 0 {
         return vec3<f32>(0.0);
     }
-    let sun_color = vec3<f32>(3.4, 2.4, 0.75);
-    let moon_color = vec3<f32>(1.0, 1.5, 2.5);
-    var col = vec3<f32>(0.0);
-
-    // Smooth radial circular halo around the sun (prevents boxy bloom artifact)
-    let sun_dot = max(dot(dir, frame.sun_direction), 0.0);
-    col += vec3<f32>(0.55, 0.34, 0.14) * pow(sun_dot, 48.0);
+    let sun_color = vec3<f32>(5.0, 3.5, 0.8);
+    let moon_color = vec3<f32>(1.15, 1.65, 2.7);
+    let sun_horizon = select(smoothstep(-0.02, 0.12, frame.sun_direction.y), 1.0, sun_below_horizon);
+    let moon_horizon = select(smoothstep(-0.02, 0.12, frame.moon_direction.y), 1.0, sun_below_horizon);
+    var sun_col = vec3<f32>(0.0);
+    var moon_col = vec3<f32>(0.0);
 
     if use_round {
         let d_sun = dot(dir, frame.sun_direction) * 0.5 + 0.5;
-        col += sun_color * (1.0 - smoothstep(0.0, 0.0015, 1.0 - d_sun));
-        col += moon_color * smoothstep(0.9995, 1.0, 1.0 - d_sun);
+        sun_col += sun_color * (1.0 - smoothstep(0.0, 0.0015, 1.0 - d_sun));
+        moon_col += moon_color * smoothstep(0.9995, 1.0, 1.0 - d_sun);
     } else {
         if dot(dir, frame.sun_direction) > 0.85 {
             let uv_s = celestial_local_uv(dir, frame.sun_direction, SUN_TILT_RAD);
             let box_s = max(abs(uv_s.x), abs(uv_s.y));
-            col += sun_color * (1.0 - linstep(0.044, 0.047, box_s));
+            sun_col += sun_color * (1.0 - linstep(0.05, 0.068, box_s));
         }
         if dot(dir, frame.moon_direction) > 0.85 {
             let uv_m = celestial_local_uv(dir, frame.moon_direction, SUN_TILT_RAD);
             let box_m = max(abs(uv_m.x), abs(uv_m.y));
             let fill = 1.0 - linstep(0.038, 0.046, box_m);
             let rim = (1.0 - linstep(0.038, 0.046, box_m)) - (1.0 - linstep(0.029, 0.035, box_m));
-            col += moon_color * (fill * 0.32 + max(rim, 0.0) * 0.30);
+            moon_col += moon_color * (fill * 0.42 + max(rim, 0.0) * 1.1);
         }
     }
 
+    var col = sun_col * sun_horizon + moon_col * moon_horizon;
     col *= 1.0 - frame.rain;
     if !sun_below_horizon {
         col *= smoothstep(-0.03, 0.2, dir.y);

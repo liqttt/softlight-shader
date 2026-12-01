@@ -1,5 +1,5 @@
 override dynamic_shadows: bool = false;
-override colored_lights: bool = false;
+override colored_lights: bool = true;
 override lm_falloff: f32 = 1.60;
 override lm_flicker: bool = false;
 override puddles: bool = true;
@@ -56,7 +56,7 @@ fn mellow_water_fog(screen_uv: vec2<f32>, water_pos: vec3<f32>) -> f32 {
     let op_d = textureLoad(opaque_depth, texel, 0);
     let terrain_dist = select(frame.far, length(world_from_screen(screen_uv, op_d)), op_d > 0.0);
     let water_dist = length(water_pos);
-    return smoothstep(0.0, 18.0, max(terrain_dist - water_dist, 0.0)) * water_fog;
+    return smoothstep(0.0, 48.0, max(terrain_dist - water_dist, 0.0)) * water_fog;
 }
 
 fn get_mellow_water_normal(coords_in: vec2<f32>, world_normal: vec3<f32>, tangent: vec4<f32>) -> vec3<f32> {
@@ -75,54 +75,99 @@ fn get_mellow_water_normal(coords_in: vec2<f32>, world_normal: vec3<f32>, tangen
     return normalize(t * n.x + b * n.y + world_normal * nz);
 }
 
-fn mellow_sky_reflection(refl_dir: vec3<f32>, wny: f32, fresnel: f32, skylight: f32, do_reflect_sun: bool) -> vec3<f32> {
+fn screen_occludes_dir(origin: vec3<f32>, dir: vec3<f32>) -> bool {
+    if dir.y <= -0.02 {
+        return true;
+    }
+    let sample_world = origin + dir * max(frame.far * 0.45, 64.0);
+    let view_pos = frame.view * vec4<f32>(sample_world, 1.0);
+    let clip = frame.projection * view_pos;
+    if clip.w <= 0.0 {
+        return false;
+    }
+    let ndc = clip.xyz / clip.w;
+    let suv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    if suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0 || ndc.z <= 0.0 {
+        return false;
+    }
+    let d_size = vec2<f32>(textureDimensions(opaque_depth));
+    let d_texel = vec2<i32>(clamp(suv * d_size, vec2<f32>(0.0), d_size - 1.0));
+    let real_depth = textureLoad(opaque_depth, d_texel, 0);
+    if real_depth > 0.0 {
+        let real_pos = world_from_screen(suv, real_depth);
+        return dot(real_pos, real_pos) > dot(origin, origin) + 4.0;
+    }
+    return false;
+}
+
+fn mellow_sky_reflection(refl_dir: vec3<f32>, wny: f32, fresnel: f32, skylight: f32, do_reflect_sun: bool, sun_vis: f32, moon_vis: f32) -> vec3<f32> {
     if skylight < 0.0001 {
         return vec3<f32>(0.0);
     }
     if frame.dimension != 0 {
         return frame.fog_color * skylight;
     }
-    var refl = get_mellow_sky(refl_dir);
-    let outdoors = smoothstep(0.1, 0.35, frame.eye_light_smooth.y);
+    var pal = mellow_sky_palette();
+    let sun_glare = get_sun_glare(dot(refl_dir, frame.sun_direction)) * sun_vis;
+    let up = max(refl_dir.y + 0.1, 0.0);
+    var refl = mix(pal.top, pal.ground + sun_glare, fogify(up, 0.03));
+
+    let outdoors = smoothstep(0.1, 0.35, frame.eye_light_smooth.y) * select(1.0, 0.0, frame.eye_in == 1u);
     if wny > 0.01 && do_reflect_sun && reflect_sun {
-        refl += get_mellow_sun_moon(refl_dir, round_sun) * outdoors / max(fresnel, 0.02);
+        let sun_moon = get_mellow_sun_moon(refl_dir, round_sun);
+        let cel_vis = select(moon_vis, sun_vis, frame.sun_direction.y >= frame.moon_direction.y);
+        refl += sun_moon * outdoors * cel_vis / max(fresnel, 0.02);
+        // Subtle silver-blue moonlight shimmer on water at night
+        if frame.moon_direction.y > -0.02 && moon_vis > 0.01 {
+            let m_dot = max(dot(refl_dir, frame.moon_direction), 0.0);
+            let m_shimmer = pow(m_dot, 48.0) * 0.35 * (1.0 - frame.rain) * smoothstep(-0.02, 0.15, frame.moon_direction.y);
+            refl += vec3<f32>(0.45, 0.60, 1.0) * m_shimmer * outdoors * moon_vis;
+        }
     }
     return refl * skylight;
 }
 
-// Mellow's exact get_reflection with REFLECTIONS == 3 (flipped_image_ref + sky_reflection, water.glsl:41-65, 103-136)
-fn mellow_get_reflection(pos: vec3<f32>, view_dir: vec3<f32>, water_normal: vec3<f32>, fresnel: f32, wny: f32, skylight: f32, do_reflect_sun: bool) -> vec3<f32> {
+// Mellow's exact get_reflection with multi-step screen-space occlusion (water.glsl + horizon occlusion)
+fn mellow_get_reflection(pos: vec3<f32>, view_dir: vec3<f32>, water_normal: vec3<f32>, fresnel: f32, wny: f32, skylight: f32, do_reflect_sun: bool, sun_shadow: f32) -> vec3<f32> {
     let refl_dir = reflect(view_dir, water_normal);
     var hit = 0.0;
     var final_color = vec3<f32>(0.0);
+    let pos_len2 = dot(pos, pos);
+    let d_size = vec2<f32>(textureDimensions(opaque_depth));
+    let c_size = vec2<f32>(textureDimensions(opaque_color));
 
-    let offset = 50.0 + frame.far * 0.25;
-    let sample_world = pos + refl_dir * offset;
-    let view_pos = frame.view * vec4<f32>(sample_world, 1.0);
-    let clip = frame.projection * view_pos;
-
-    if clip.w > 0.0 {
-        let ndc = clip.xyz / clip.w;
-        let sample_uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
-        if sample_uv.x >= -0.2 && sample_uv.x <= 1.2 && sample_uv.y >= 0.0 && sample_uv.y <= 1.0 && ndc.z > 0.0 && ndc.z < 0.44 {
-            let clamped_uv = clamp(sample_uv, vec2<f32>(0.0), vec2<f32>(1.0));
-            let d_size = vec2<f32>(textureDimensions(opaque_depth));
-            let d_texel = vec2<i32>(clamp(clamped_uv * d_size, vec2<f32>(0.0), d_size - 1.0));
-            let real_depth = textureLoad(opaque_depth, d_texel, 0);
-            if real_depth > 0.0 {
-                let real_pos = world_from_screen(clamped_uv, real_depth);
-                if dot(real_pos, real_pos) + 25.0 > dot(pos, pos) {
-                    hit = 1.0 - linstep(0.5, 0.7, abs(sample_uv.x - 0.5));
-                    let c_size = vec2<f32>(textureDimensions(opaque_color));
-                    let c_texel = vec2<i32>(clamp(clamped_uv * c_size, vec2<f32>(0.0), c_size - 1.0));
-                    final_color = textureLoad(opaque_color, c_texel, 0).rgb * hit;
+    let step_dists = array<f32, 6>(8.0, 18.0, 36.0, 65.0, 110.0, max(frame.far * 0.35, 140.0));
+    for (var i = 0; i < 6; i++) {
+        let sample_world = pos + refl_dir * step_dists[i];
+        let view_pos = frame.view * vec4<f32>(sample_world, 1.0);
+        let clip = frame.projection * view_pos;
+        if clip.w > 0.0 {
+            let ndc = clip.xyz / clip.w;
+            let sample_uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+            if sample_uv.x >= -0.15 && sample_uv.x <= 1.15 && sample_uv.y >= 0.0 && sample_uv.y <= 1.0 && ndc.z > 0.0 && ndc.z < 0.85 {
+                let clamped_uv = clamp(sample_uv, vec2<f32>(0.0), vec2<f32>(1.0));
+                let d_texel = vec2<i32>(clamp(clamped_uv * d_size, vec2<f32>(0.0), d_size - 1.0));
+                let real_depth = textureLoad(opaque_depth, d_texel, 0);
+                if real_depth > 0.0 {
+                    let real_pos = world_from_screen(clamped_uv, real_depth);
+                    if dot(real_pos, real_pos) + 9.0 > pos_len2 {
+                        hit = 1.0 - linstep(0.55, 0.8, abs(sample_uv.x - 0.5));
+                        let c_texel = vec2<i32>(clamp(clamped_uv * c_size, vec2<f32>(0.0), c_size - 1.0));
+                        final_color = textureLoad(opaque_color, c_texel, 0).rgb * hit;
+                        break;
+                    }
                 }
             }
         }
     }
 
     if hit < 1.0 {
-        final_color += (1.0 - hit) * mellow_sky_reflection(refl_dir, wny, fresnel, skylight, do_reflect_sun);
+        let sky_vis = smoothstep(0.75, 0.96, skylight);
+        let sun_blocked = screen_occludes_dir(pos, frame.sun_direction);
+        let moon_blocked = screen_occludes_dir(pos, frame.moon_direction);
+        let sun_vis = select(sky_vis * sun_shadow, 0.0, sun_blocked) * smoothstep(-0.02, 0.12, frame.sun_direction.y);
+        let moon_vis = select(sky_vis, 0.0, moon_blocked) * smoothstep(-0.02, 0.12, frame.moon_direction.y);
+        final_color += (1.0 - hit) * mellow_sky_reflection(refl_dir, wny, fresnel, skylight, do_reflect_sun, sun_vis, moon_vis);
     }
     return final_color;
 }
@@ -276,12 +321,12 @@ fn material(input: MaterialInput) -> Surface {
     }
     ndotl = max(0.0, ndotl);
 
-    // Mellow TorchColor & optional Colored Block Lights (lighting.glsl:127-130 + voxelisation.glsl:102)
+    // Mellow TorchColor & Colored Block Lights (soul_torch, redstone, sea_lantern, etc.)
     var torch_col = to_linear(vec3<f32>(1.0, 0.75, 0.5));
     if colored_lights {
         let grid_col = block_light_color(input.position);
         if grid_col.a > 0.01 {
-            torch_col = mix_preserve_c1lum(torch_col, grid_col.rgb, min(grid_col.a * 0.85, 0.85));
+            torch_col = mix(torch_col, grid_col.rgb, clamp(grid_col.a, 0.0, 1.0));
         }
     }
     var light_final = torch_col * lm_block + mix(get_min_light(), sun_ambient * pack_ao, lm_sky) + input.colored_light;
@@ -303,7 +348,7 @@ fn material(input: MaterialInput) -> Surface {
         let world_xz = input.position.xz + frame.camera_position.xz;
         let wn = get_mellow_water_normal(world_xz, input.normal, input.tangent);
         let ndotv = clamp(dot(-view_dir, wn), 0.0, 1.0);
-        let fresnel = 0.08 + 0.92 * pow(1.0 - ndotv, 4.0);
+        let fresnel = 0.02 + 0.98 * pow(1.0 - ndotv, 5.0);
 
         let ws = mellow_water_scheme();
         var glcolor_rgb = input.tint.rgb;
@@ -311,7 +356,7 @@ fn material(input: MaterialInput) -> Surface {
         if water_mode >= 1u {
             let biome_srgb = pow(max(input.tint.rgb, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
             glcolor_rgb = to_linear(mix_preserve_c1lum(ws.rgb_srgb, biome_srgb, ws.biome_contrib));
-            glcolor_a = max(ws.alpha, 0.38);
+            glcolor_a = ws.alpha;
         }
         if dynamic_shadows && frame.has_shadow != 0u {
             glcolor_rgb *= 0.66;
@@ -320,8 +365,7 @@ fn material(input: MaterialInput) -> Surface {
 
         var water_albedo = input.albedo.rgb * glcolor_rgb;
         if water_mode == 1u {
-            let tinted = (input.albedo.rgb + vec3<f32>(0.5)) * glcolor_rgb;
-            water_albedo = mix(glcolor_rgb, tinted, 0.40);
+            water_albedo = (input.albedo.rgb + vec3<f32>(0.5)) * glcolor_rgb;
         } else if water_mode == 2u {
             water_albedo = glcolor_rgb;
         }
@@ -332,13 +376,9 @@ fn material(input: MaterialInput) -> Surface {
         }
 
         if input.normal.y > -0.01 {
-            let refl = mellow_get_reflection(input.position, view_dir, wn, fresnel, input.normal.y, lm_sky, true);
+            let sun_shadow = select(1.0, shadow.r, dynamic_shadows && frame.has_shadow != 0u);
+            let refl = mellow_get_reflection(input.position, view_dir, wn, fresnel, input.normal.y, lm_sky, true, sun_shadow);
             water_col += refl * fresnel;
-            if frame.dimension == 0 && reflect_sun {
-                let refl_dir = reflect(view_dir, wn);
-                let spec = pow(max(dot(refl_dir, frame.light_direction), 0.0), 96.0);
-                water_col += sun_direct * spec * 0.9 * lm_sky;
-            }
         }
 
         return Surface(vec4<f32>(water_col, glcolor_a));
@@ -363,7 +403,8 @@ fn material(input: MaterialInput) -> Surface {
         }
         if smoothness > 0.3 {
             let f = schlick(pack_normal, -view_dir, f0);
-            let refl = mellow_get_reflection(input.position, view_dir, pack_normal, f, 1.0, lm_sky, false);
+            let sun_shadow = select(1.0, shadow.r, dynamic_shadows && frame.has_shadow != 0u);
+            let refl = mellow_get_reflection(input.position, view_dir, pack_normal, f, 1.0, lm_sky, false, sun_shadow);
             let refl_tint = select(vec3<f32>(1.0), albedo, is_metal);
             lit_color += smoothness * f * refl * refl_tint;
         }
@@ -380,7 +421,8 @@ fn material(input: MaterialInput) -> Surface {
             let wn = get_mellow_water_normal(world_xz * 6.0, vec3<f32>(0.0, 1.0, 0.0), input.tangent);
             let ndotv = clamp(dot(-view_dir, wn), 0.0, 1.0);
             let fresnel = 0.02 + 0.98 * pow(1.0 - ndotv, 5.0);
-            let puddle_refl = mellow_get_reflection(input.position, view_dir, wn, fresnel, 1.0, lm_sky, true) * fresnel;
+            let sun_shadow = select(1.0, shadow.r, dynamic_shadows && frame.has_shadow != 0u);
+            let puddle_refl = mellow_get_reflection(input.position, view_dir, wn, fresnel, 1.0, lm_sky, true, sun_shadow) * fresnel;
             let ws = mellow_water_scheme();
             // blend_vl(Color.rgb, vec4(WaterColor.rgb * PuddleStrength, 1 - WaterColor.a * Darkening))
             lit_color = lit_color * (1.0 - ws.alpha * darkening) + puddle_refl * puddle_str;

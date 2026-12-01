@@ -110,11 +110,6 @@ fn post(input: PostInput) -> vec4<f32> {
 
     let sky_col = get_mellow_sky(dir);
 
-    // Horizon draws vanilla end_sky instead of [sky] in The End; replace sky pixels here
-    if is_sky && frame.dimension == 1 {
-        color = sky_col + get_mellow_stars_ex(dir, true);
-    }
-
     // 1. Mellow get_border_fog (fog.glsl:16-35, BORDER_FOG_FALLOFF = 3, BORDER_FOG_STRENGTH = 1.0)
     if border_fog && !is_sky {
         var fog_end = max(frame.far, 16.0);
@@ -160,7 +155,10 @@ fn post(input: PostInput) -> vec4<f32> {
             let fms = fog_scattering * (1.0 - exp(-100.0 * density * fog_extinction)) / fog_extinction;
             let ms = ISOTROPIC_PHASE * fms / max(1.0 - fms, 0.001) * select(0.0, 1.0, frame.eye_in == 0u);
             let vdotl = dot(dir, frame.sun_direction);
-            let g_phase = select(0.6, 0.8, frame.eye_in == 1u);
+            let g_phase = select(0.6, 0.25, frame.eye_in == 1u);
+            let underwater_dir_atten = select(1.0, 0.15, frame.eye_in == 1u);
+            let sun_above = select(1.0, smoothstep(-0.02, 0.15, frame.sun_direction.y), frame.eye_in == 1u);
+            let moon_above = select(1.0, smoothstep(-0.02, 0.15, frame.moon_direction.y), frame.eye_in == 1u);
 
             var pal = mellow_sky_palette();
             var lc = mellow_light_colors();
@@ -170,12 +168,12 @@ fn post(input: PostInput) -> vec4<f32> {
                 let sun_glare = to_linear(vec3<f32>(0.7, 0.45, 0.0));
                 let sun_col = lc.direct * w.y + sun_glare * (w.z + w.x) * (1.0 - 0.33 * (frame.rain + frame.thunder)) * 4.0;
                 let phase_sun = xlf_phase(vdotl, g_phase);
-                scattering += mellow_tint_underwater(sun_col) * (0.5 * (phase_sun + ms));
+                scattering += mellow_tint_underwater(sun_col) * (0.5 * (phase_sun + ms)) * underwater_dir_atten * sun_above;
             }
             if w.y < 0.01 {
                 let moon_col = lc.direct * w.w;
                 let phase_moon = xlf_phase(-vdotl, g_phase);
-                scattering += mellow_tint_underwater(moon_col) * (0.5 * (phase_moon + ms));
+                scattering += mellow_tint_underwater(moon_col) * (0.5 * (phase_moon + ms)) * underwater_dir_atten * moon_above;
             }
             scattering += mellow_tint_underwater(pal.ground / PI);
 
@@ -186,13 +184,12 @@ fn post(input: PostInput) -> vec4<f32> {
 
     // 3. Mellow get_end_fog (fog.glsl:42-55, END_FOG_START_HEIGHT = 30)
     if end_fog && frame.dimension == 1 {
-        let d_end = min(dist / 64.0, 1.0);
-        let d_curve = 1.0 - exp(-2.5 * d_end);
+        let d_end = min(dist / 32.0, 1.0);
+        let d_curve = 1.0 - exp(-3.0 * d_end) + 0.0497;
         let world_h = select(pos.y, dir.y * frame.far, is_sky) + frame.camera_position.y;
-        let h_lower = 24.0 + max(0.0, -world_h);
-        let h_falloff = 1.0 - smoothstep(h_lower, h_lower + 14.0, world_h);
-        let void_col = to_linear(vec3<f32>(0.05, 0.03, 0.08));
-        color = mix(color, void_col, clamp(d_curve * h_falloff * 0.82, 0.0, 0.82));
+        let h_lower = 30.0 + max(0.0, -world_h);
+        let h_falloff = 1.0 - smoothstep(h_lower, h_lower + 10.0, world_h);
+        color *= 1.0 - clamp(d_curve * h_falloff, 0.0, 1.0);
     }
 
     // 4. Mellow get_lava_fog & get_blindness_fog (fog.glsl:1-14, 37-40)
