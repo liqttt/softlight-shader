@@ -1,7 +1,7 @@
 schema = 1
 id = "softlight"
 name = "Softlight"
-version = "2.3.1"
+version = "2.3.2"
 api = "0.2"
 description = "Complete 1:1 native Horizon Shader API 0.2 port of Mellow Shader v3.5 (MIT/Apache-2.0, original by TheCMK): all 6 color schemes, 8 tonemap operators, flat & wispy clouds, aurora, stars, rainbows, atmospheric & border fog, waving foliage & water, puddles, LabPBR, colored lights, weather, bloom, CAS, and Purkinje."
 authors = ["TheCMK (original Mellow)", "Horizon Port"]
@@ -494,10 +494,10 @@ default = false
 [[options]]
 id = "water_mode"
 name = "Water Texture Mode"
-description = "Vanilla, Tinted (Mellow default), or Solid water surface."
+description = "Vanilla, Tinted, or Solid (smooth shader water without vanilla tile lines)."
 type = "choice"
 values = ["Vanilla", "Tinted", "Solid"]
-default = "Tinted"
+default = "Solid"
 
 [[options]]
 id = "water_waves"

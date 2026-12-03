@@ -1,6 +1,6 @@
 override bloom: f32 = 0.40;
 
-// Smooth 16-tap Vogel-disk multi-scale bloom with IGN rotation (eliminates 4-tap square ghosting around sun/moon)
+// Smooth 24-tap Vogel-disk multi-scale bloom with IGN rotation (eliminates 4-tap square ghosting around sun/moon)
 fn post(input: PostInput) -> vec4<f32> {
     if bloom <= 0.0 {
         return input.color;
@@ -10,15 +10,15 @@ fn post(input: PostInput) -> vec4<f32> {
     let base_angle = ign(input.pixel) * 6.2831853;
     let golden_angle = 2.39996323;
 
-    var acc = input.color.rgb * 0.15;
-    var w_sum = 0.15;
+    var acc = input.color.rgb * 0.12;
+    var w_sum = 0.12;
 
-    for (var i = 0; i < 16; i++) {
-        let t = (f32(i) + 0.5) / 16.0;
-        let r = mix(2.0, 22.0, t * t);
+    for (var i = 0; i < 24; i++) {
+        let t = (f32(i) + 0.5) / 24.0;
+        let r = mix(1.5, 24.0, t * t);
         let ang = base_angle + f32(i) * golden_angle;
         let offset = vec2<f32>(cos(ang), sin(ang)) * texel * r;
-        let w = exp(-t * t * 2.2);
+        let w = exp(-t * t * 2.5);
         let s = textureSampleLevel(previous, linear_sampler, input.uv + offset, 0.0).rgb;
         acc += s * w;
         w_sum += w;

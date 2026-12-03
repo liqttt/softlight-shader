@@ -407,6 +407,12 @@ fn get_mellow_sun_moon(dir: vec3<f32>, use_round: bool) -> vec3<f32> {
     var sun_col = vec3<f32>(0.0);
     var moon_col = vec3<f32>(0.0);
 
+    // Smooth radial circular halos around the sun and moon (no boxy halo artifacts)
+    let sun_dot = max(dot(dir, frame.sun_direction), 0.0);
+    let moon_dot = max(dot(dir, frame.moon_direction), 0.0);
+    sun_col += vec3<f32>(0.55, 0.34, 0.14) * pow(sun_dot, 48.0);
+    moon_col += vec3<f32>(0.10, 0.16, 0.30) * pow(moon_dot, 64.0);
+
     if use_round {
         let d_sun = dot(dir, frame.sun_direction) * 0.5 + 0.5;
         sun_col += sun_color * (1.0 - smoothstep(0.0, 0.0015, 1.0 - d_sun));
