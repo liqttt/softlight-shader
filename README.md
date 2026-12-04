@@ -31,7 +31,9 @@ A lightweight, high-FPS atmospheric **WGSL** shader pack for **Horizon 26.3**, a
 
 ## Installation
 
-1. Download `softlight-2.3.0.hshader` from [Releases](https://github.com/liqttt/softlight-shader/releases).
+1. Download the appropriate pack from [Releases](https://github.com/liqttt/softlight-shader/releases):
+   - **`softlight-2.3.2.hshader`** — for **Horizon Nightly (2026-11-22+)** (includes `[frame]`, `[entity]`, and `[tonemap]` stages).
+   - **`softlight-2.3.2-release.hshader`** — for **Horizon Release / older builds** (fixes `TOML parse error: unknown field 'entity'` by omitting `[frame]`, `[entity]`, and `[tonemap]` and running color grading as a `[[post]]` pass).
 2. Place it in `%APPDATA%\horizon\shaderpacks\` (or drop it into Horizon's Shader Packs folder).
 3. Select **Softlight** in **Options > Video Settings > Shaders**.
 
@@ -39,7 +41,7 @@ A lightweight, high-FPS atmospheric **WGSL** shader pack for **Horizon 26.3**, a
 
 ```bash
 horizon-shader.exe check .
-horizon-shader.exe pack . --out softlight-2.3.0.hshader
+horizon-shader.exe pack . --out softlight-2.3.2.hshader
 ```
 
 ## License & Attribution
