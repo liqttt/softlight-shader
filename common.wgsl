@@ -5,11 +5,15 @@ override color_scheme: u32 = 0u;
 override min_light_amount: f32 = 0.15;
 override moon_phase_influence: f32 = 0.30;
 override sun_below_horizon: bool = false;
+override bright_nights: bool = false;
+override celestial_glow: bool = false;
 
 const PI: f32 = 3.1415926535897;
 const TAU: f32 = 6.2831853071794;
 const ISOTROPIC_PHASE: f32 = 0.0795774715459; // 1 / (4 * PI)
-const SUN_TILT_RAD: f32 = -0.52359878; // -30 degrees (Mellow default SUN_PATH_ROTATION)
+// Mellow's SUN_PATH_ROTATION, -30 degrees; `[sky] sun_path_rotation` in the manifest turns the sun itself.
+const SUN_PATH_COS: f32 = 0.8660254;
+const SUN_PATH_SIN: f32 = -0.5;
 
 struct SkyPalette {
     top: vec3<f32>,
@@ -35,6 +39,11 @@ fn get_luminance(c: vec3<f32>) -> f32 {
 fn to_linear(c: vec3<f32>) -> vec3<f32> {
     let x = max(c, vec3<f32>(0.0));
     return x * (x * (x * 0.305306011 + 0.682171111) + 0.012522878);
+}
+
+// Horizon decodes vanilla's colours with a 2.2 power; Mellow with its polynomial, which is brighter in the darks
+fn vanilla_color(c: vec3<f32>) -> vec3<f32> {
+    return to_linear(pow(max(c, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2)));
 }
 
 fn pow2(x: f32) -> f32 { return x * x; }
@@ -161,87 +170,283 @@ fn mellow_lheight() -> f32 {
     return sin(sun_angle_home * TAU);
 }
 
-// Mellow's water color parameters for all 6 Color Schemes (colors.glsl:1-579)
+// Mellow's six colour schemes (lib/colors.glsl), sRGB: Default, Vanilla Plus, Muted, Pastel, Cool, Warm.
+fn pal_torch() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(1.1, 0.9, 0.7); }
+        case 2u: { return vec3<f32>(1.3, 0.9, 0.55); }
+        case 3u: { return vec3<f32>(0.8, 0.7, 0.6); }
+        case 4u: { return vec3<f32>(1.3, 0.93, 0.55); }
+        case 5u: { return vec3<f32>(1.15, 0.77, 0.5); }
+        default: { return vec3<f32>(1.0, 0.75, 0.5); }
+    }
+}
+fn pal_noon() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(1.05, 1.0, 1.0); }
+        case 2u: { return vec3<f32>(1.2, 1.1, 0.95); }
+        case 3u: { return vec3<f32>(0.97, 0.82, 0.77); }
+        case 4u: { return vec3<f32>(1.0, 0.95, 1.0); }
+        case 5u: { return vec3<f32>(0.85, 0.8, 0.73); }
+        default: { return vec3<f32>(1.2, 1.1, 1.0); }
+    }
+}
+fn pal_sunrise() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(0.9, 0.73, 0.5); }
+        case 2u: { return vec3<f32>(0.8, 0.55, 0.35); }
+        case 3u: { return vec3<f32>(0.86, 0.76, 0.75); }
+        case 4u: { return vec3<f32>(0.7, 0.67, 0.6); }
+        case 5u: { return vec3<f32>(1.1, 0.9, 0.7); }
+        default: { return vec3<f32>(0.8, 0.6, 0.4); }
+    }
+}
+fn pal_sunset() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(0.9, 0.73, 0.5); }
+        case 2u: { return vec3<f32>(0.8, 0.55, 0.35); }
+        case 3u: { return vec3<f32>(0.94, 0.82, 0.93); }
+        case 4u: { return vec3<f32>(0.7, 0.67, 0.6); }
+        case 5u: { return vec3<f32>(0.97, 0.82, 0.65); }
+        default: { return vec3<f32>(0.8, 0.5, 0.2); }
+    }
+}
+fn pal_moon() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(0.36, 0.36, 0.45); }
+        case 2u: { return vec3<f32>(0.2, 0.25, 0.35); }
+        case 3u: { return vec3<f32>(0.18, 0.18, 0.36); }
+        case 4u: { return vec3<f32>(0.4, 0.45, 0.65); }
+        case 5u: { return vec3<f32>(0.13, 0.15, 0.18); }
+        default: { return vec3<f32>(0.4, 0.4, 0.5); }
+    }
+}
+fn pal_top_noon() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(0.25, 0.38, 0.7); }
+        case 2u: { return vec3<f32>(0.2, 0.35, 0.55); }
+        case 3u: { return vec3<f32>(0.23, 0.46, 0.75); }
+        case 4u: { return vec3<f32>(0.11, 0.32, 0.6); }
+        case 5u: { return vec3<f32>(0.0, 0.33, 0.25); }
+        default: { return vec3<f32>(0.17, 0.35, 0.7); }
+    }
+}
+fn pal_top_sunrise() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(0.22, 0.37, 0.67); }
+        case 2u: { return vec3<f32>(0.1, 0.25, 0.4); }
+        case 3u: { return vec3<f32>(0.2, 0.39, 0.66); }
+        case 4u: { return vec3<f32>(0.05, 0.25, 0.6); }
+        case 5u: { return vec3<f32>(0.16, 0.32, 0.05); }
+        default: { return vec3<f32>(0.0, 0.3, 0.5); }
+    }
+}
+fn pal_top_sunset() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(0.2, 0.25, 0.6); }
+        case 2u: { return vec3<f32>(0.1, 0.25, 0.4); }
+        case 3u: { return vec3<f32>(0.2, 0.42, 0.73); }
+        case 4u: { return vec3<f32>(0.05, 0.25, 0.6); }
+        case 5u: { return vec3<f32>(0.0, 0.29, 0.13); }
+        default: { return vec3<f32>(0.0, 0.15, 0.25); }
+    }
+}
+fn pal_top_night() -> vec3<f32> {
+    switch color_scheme {
+        case 3u: { return vec3<f32>(0.0, 0.0, 0.015); }
+        case 4u: { return vec3<f32>(0.0, 0.06, 0.17); }
+        case 5u: { return vec3<f32>(0.02, 0.095, 0.115); }
+        default: { return vec3<f32>(0.0, 0.025, 0.075); }
+    }
+}
+fn pal_gnd_noon() -> vec3<f32> {
+    switch color_scheme {
+        case 2u: { return vec3<f32>(0.57, 0.6, 0.63); }
+        case 3u: { return vec3<f32>(0.6, 0.63, 0.7); }
+        case 4u: { return vec3<f32>(0.56, 0.6, 0.85); }
+        case 5u: { return vec3<f32>(0.43, 0.48, 0.58); }
+        default: { return vec3<f32>(0.5, 0.55, 0.6); }
+    }
+}
+fn pal_gnd_sunrise() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(0.5, 0.52, 0.57); }
+        case 2u: { return vec3<f32>(0.42, 0.38, 0.45); }
+        case 3u: { return vec3<f32>(0.54, 0.6, 0.63); }
+        case 4u: { return vec3<f32>(0.5, 0.53, 0.57); }
+        case 5u: { return vec3<f32>(0.48, 0.47, 0.42); }
+        default: { return vec3<f32>(0.5, 0.4, 0.38); }
+    }
+}
+fn pal_gnd_sunset() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(0.52, 0.45, 0.4); }
+        case 2u: { return vec3<f32>(0.42, 0.38, 0.45); }
+        case 3u: { return vec3<f32>(0.5, 0.5, 0.55); }
+        case 4u: { return vec3<f32>(0.5, 0.53, 0.57); }
+        case 5u: { return vec3<f32>(0.5, 0.5, 0.47); }
+        default: { return vec3<f32>(0.3, 0.25, 0.25); }
+    }
+}
+fn pal_gnd_night() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(0.07, 0.1, 0.13); }
+        case 2u: { return vec3<f32>(0.17, 0.2, 0.25); }
+        case 3u: { return vec3<f32>(0.09, 0.11, 0.19); }
+        case 4u: { return vec3<f32>(0.22, 0.33, 0.45); }
+        case 5u: { return vec3<f32>(0.11, 0.16, 0.21); }
+        default: { return vec3<f32>(0.15, 0.2, 0.25); }
+    }
+}
+fn pal_glare() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(0.75, 0.5, 0.0); }
+        case 2u: { return vec3<f32>(0.7, 0.45, 0.0); }
+        case 4u: { return vec3<f32>(0.6, 0.5, 0.0); }
+        default: { return vec3<f32>(0.8, 0.45, 0.0); }
+    }
+}
+fn pal_nether_ambient() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(0.4, 0.32, 0.3); }
+        case 2u: { return vec3<f32>(0.25, 0.2, 0.22); }
+        case 3u: { return vec3<f32>(0.68, 0.64, 0.78); }
+        default: { return vec3<f32>(0.48, 0.24, 0.18); }
+    }
+}
+fn pal_end_ambient() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(0.3, 0.3, 0.35); }
+        case 3u: { return vec3<f32>(0.52, 0.31, 0.7); }
+        case 4u: { return vec3<f32>(0.17, 0.2, 0.23); }
+        default: { return vec3<f32>(0.2, 0.17, 0.25); }
+    }
+}
+fn pal_end_direct() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(0.25, 0.3, 0.3); }
+        case 2u: { return vec3<f32>(0.12, 0.1, 0.2); }
+        case 4u: { return vec3<f32>(0.23, 0.25, 0.45); }
+        default: { return vec3<f32>(0.3, 0.23, 0.45); }
+    }
+}
+fn pal_end_sky() -> vec3<f32> {
+    switch color_scheme {
+        case 1u: { return vec3<f32>(0.12, 0.1, 0.15); }
+        case 2u: { return vec3<f32>(0.15, 0.12, 0.17); }
+        case 3u: { return vec3<f32>(0.19, 0.06, 0.24); }
+        case 4u: { return vec3<f32>(0.0, 0.1, 0.2); }
+        default: { return vec3<f32>(0.15, 0.1, 0.2); }
+    }
+}
+fn pal_end_aurora1() -> vec3<f32> {
+    switch color_scheme {
+        case 3u: { return vec3<f32>(0.4, 0.34, 0.55); }
+        case 4u: { return vec3<f32>(0.0, 0.55, 0.35); }
+        default: { return vec3<f32>(0.0, 0.45, 0.25); }
+    }
+}
+fn pal_end_aurora2() -> vec3<f32> {
+    switch color_scheme {
+        case 3u: { return vec3<f32>(0.65, 0.21, 0.7); }
+        case 4u: { return vec3<f32>(0.6, 0.45, 0.15); }
+        default: { return vec3<f32>(0.45, 0.3, 0.1); }
+    }
+}
+fn pal_water() -> vec3<f32> {
+    switch color_scheme {
+        case 2u: { return vec3<f32>(0.0, 0.1, 0.2); }
+        case 3u: { return vec3<f32>(0.2, 0.25, 0.1); }
+        case 4u: { return vec3<f32>(0.0, 0.25, 0.05); }
+        case 5u: { return vec3<f32>(0.0, 0.32, 0.0); }
+        default: { return vec3<f32>(0.0, 0.35, 0.25); }
+    }
+}
+fn pal_amb_sunrise() -> f32 {
+    switch color_scheme {
+        case 1u: { return 0.5; }
+        case 3u: { return 0.7; }
+        default: { return 0.4; }
+    }
+}
+fn pal_amb_noon() -> f32 {
+    switch color_scheme {
+        case 1u: { return 0.5; }
+        case 2u: { return 0.5; }
+        case 3u: { return 0.75; }
+        case 4u: { return 0.4; }
+        case 5u: { return 0.65; }
+        default: { return 0.55; }
+    }
+}
+fn pal_amb_sunset() -> f32 {
+    switch color_scheme {
+        case 1u: { return 0.5; }
+        case 2u: { return 0.5; }
+        case 3u: { return 0.75; }
+        case 4u: { return 0.4; }
+        case 5u: { return 0.55; }
+        default: { return 0.45; }
+    }
+}
+fn pal_amb_night() -> f32 {
+    switch color_scheme {
+        case 1u: { return 0.3; }
+        case 3u: { return 0.1; }
+        default: { return 0.2; }
+    }
+}
+fn pal_water_alpha() -> f32 {
+    switch color_scheme {
+        case 1u: { return 0.6; }
+        case 2u: { return 0.6; }
+        case 3u: { return 0.7; }
+        case 4u: { return 0.7; }
+        case 5u: { return 0.7; }
+        default: { return 0.4; }
+    }
+}
+fn pal_water_biome() -> f32 {
+    switch color_scheme {
+        case 1u: { return 0.7; }
+        case 2u: { return 0.0; }
+        default: { return 0.5; }
+    }
+}
+fn pal_sky_biome() -> f32 {
+    switch color_scheme {
+        case 1u: { return 0.8; }
+        default: { return 0.3; }
+    }
+}
+
 fn mellow_water_scheme() -> WaterScheme {
-    if color_scheme == 1u { // Vanilla Plus
-        return WaterScheme(vec3<f32>(0.0, 0.35, 0.25), 0.60, 0.70);
+    return WaterScheme(pal_water(), pal_water_alpha(), pal_water_biome());
+}
+
+// Mellow reads the lightmap at level * 0.9375 + 0.03125 and then stretches it (util.glsl:158, lighting.glsl:4)
+fn mellow_lightmap(level: f32) -> f32 {
+    return max((level * 0.9375 + 0.03125) * 1.06667 - 0.0625, 0.0);
+}
+
+// Block light colour: Mellow's torch colour, turned toward a nearby coloured source. A plain torch stays exactly
+// Mellow's: `[[lights]]` gives it (1.0, 0.75, 0.5), which this divides out.
+fn mellow_torch(grid: vec4<f32>, enabled: bool) -> vec3<f32> {
+    let torch = to_linear(pal_torch());
+    if !enabled || grid.a <= 0.01 {
+        return torch;
     }
-    if color_scheme == 2u { // Muted
-        return WaterScheme(vec3<f32>(0.0, 0.10, 0.20), 0.60, 0.00);
-    }
-    if color_scheme == 3u { // Pastel
-        return WaterScheme(vec3<f32>(0.20, 0.25, 0.10), 0.70, 0.50);
-    }
-    if color_scheme == 4u { // Cool
-        return WaterScheme(vec3<f32>(0.0, 0.25, 0.25), 0.40, 0.50);
-    }
-    if color_scheme == 5u { // Warm
-        return WaterScheme(vec3<f32>(0.0, 0.32, 0.0), 0.70, 0.50);
-    }
-    // 0u: Default
-    return WaterScheme(vec3<f32>(0.0, 0.35, 0.25), 0.40, 0.50);
+    let plain = pow(vec3<f32>(1.0, 0.75, 0.5), vec3<f32>(2.2));
+    return mix(torch, torch * grid.rgb / plain, clamp(grid.a, 0.0, 1.0));
 }
 
 // Mellow's SKY_TOP and SKY_GROUND across all 6 Color Schemes (colors.glsl + light_colors.vsh)
 fn mellow_sky_palette() -> SkyPalette {
     let w = time_weights();
-    var top_noon = vec3<f32>(0.17, 0.35, 0.70);
-    var top_sunrise = vec3<f32>(0.00, 0.30, 0.50);
-    var top_sunset = vec3<f32>(0.00, 0.15, 0.25);
-    var top_night = vec3<f32>(0.00, 0.025, 0.075);
+    var top = to_linear(pal_top_sunrise()) * w.x + to_linear(pal_top_noon()) * w.y + to_linear(pal_top_sunset()) * w.z + to_linear(pal_top_night()) * w.w;
+    var ground = to_linear(pal_gnd_sunrise()) * w.x + to_linear(pal_gnd_noon()) * w.y + to_linear(pal_gnd_sunset()) * w.z + to_linear(pal_gnd_night()) * w.w;
 
-    var gnd_noon = vec3<f32>(0.50, 0.55, 0.60);
-    var gnd_sunrise = vec3<f32>(0.50, 0.40, 0.38);
-    var gnd_sunset = vec3<f32>(0.30, 0.25, 0.25);
-    var gnd_night = vec3<f32>(0.15, 0.20, 0.25);
-    var biome_sky_contrib = 0.30;
-
-    if color_scheme == 1u { // Vanilla Plus
-        top_noon = vec3<f32>(0.25, 0.38, 0.70);
-        top_sunrise = vec3<f32>(0.22, 0.37, 0.67);
-        top_sunset = vec3<f32>(0.20, 0.25, 0.60);
-        gnd_sunrise = vec3<f32>(0.50, 0.52, 0.57);
-        gnd_sunset = vec3<f32>(0.52, 0.45, 0.40);
-        gnd_night = vec3<f32>(0.07, 0.10, 0.13);
-        biome_sky_contrib = 0.80;
-    } else if color_scheme == 2u { // Muted
-        top_noon = vec3<f32>(0.20, 0.35, 0.55);
-        top_sunrise = vec3<f32>(0.10, 0.25, 0.40);
-        top_sunset = vec3<f32>(0.10, 0.25, 0.40);
-        gnd_noon = vec3<f32>(0.57, 0.60, 0.63);
-        gnd_sunrise = vec3<f32>(0.42, 0.38, 0.45);
-        gnd_sunset = vec3<f32>(0.42, 0.38, 0.45);
-        gnd_night = vec3<f32>(0.17, 0.20, 0.25);
-    } else if color_scheme == 3u { // Pastel
-        top_noon = vec3<f32>(0.23, 0.46, 0.75);
-        top_sunrise = vec3<f32>(0.20, 0.39, 0.66);
-        top_sunset = vec3<f32>(0.20, 0.42, 0.73);
-        top_night = vec3<f32>(0.00, 0.00, 0.015);
-        gnd_noon = vec3<f32>(0.60, 0.63, 0.70);
-        gnd_sunrise = vec3<f32>(0.54, 0.60, 0.63);
-        gnd_sunset = vec3<f32>(0.50, 0.50, 0.55);
-        gnd_night = vec3<f32>(0.09, 0.11, 0.19);
-    } else if color_scheme == 4u { // Cool
-        top_noon = vec3<f32>(0.11, 0.32, 0.60);
-        top_sunrise = vec3<f32>(0.05, 0.25, 0.60);
-        top_sunset = vec3<f32>(0.05, 0.25, 0.60);
-        top_night = vec3<f32>(0.00, 0.06, 0.17);
-        gnd_noon = vec3<f32>(0.56, 0.60, 0.85);
-        gnd_sunrise = vec3<f32>(0.50, 0.53, 0.57);
-        gnd_sunset = vec3<f32>(0.50, 0.53, 0.57);
-        gnd_night = vec3<f32>(0.22, 0.33, 0.45);
-    } else if color_scheme == 5u { // Warm
-        top_night = vec3<f32>(0.00, 0.025, 0.115);
-        gnd_noon = vec3<f32>(0.43, 0.48, 0.58);
-        gnd_sunrise = vec3<f32>(0.48, 0.47, 0.42);
-        gnd_sunset = vec3<f32>(0.50, 0.50, 0.47);
-        gnd_night = vec3<f32>(0.11, 0.16, 0.21);
-    }
-
-    var top = to_linear(top_sunrise) * w.x + to_linear(top_noon) * w.y + to_linear(top_sunset) * w.z + to_linear(top_night) * w.w;
-    var ground = to_linear(gnd_sunrise) * w.x + to_linear(gnd_noon) * w.y + to_linear(gnd_sunset) * w.z + to_linear(gnd_night) * w.w;
-
-    top = mix_preserve_c1lum(top, frame.sky_color, biome_sky_contrib);
+    top = mix_preserve_c1lum(top, vanilla_color(frame.sky_color), pal_sky_biome());
 
     let desat = (1.0 - frame.rain * 0.5) * (1.0 - frame.thunder * 0.66);
     let darken = (1.0 - frame.rain * 0.33) * (1.0 - frame.thunder * 0.5);
@@ -253,76 +458,28 @@ fn mellow_sky_palette() -> SkyPalette {
 // Mellow's exact SUN_AMBIENT and SUN_DIRECT across all 6 Color Schemes (light_colors.vsh)
 fn mellow_light_colors() -> LightColors {
     if frame.dimension == -1 {
-        var nether_amb = vec3<f32>(0.48, 0.24, 0.18);
-        if color_scheme == 1u { nether_amb = vec3<f32>(0.40, 0.32, 0.30); }
-        else if color_scheme == 2u { nether_amb = vec3<f32>(0.25, 0.20, 0.22); }
-        else if color_scheme == 3u { nether_amb = vec3<f32>(0.68, 0.64, 0.78); }
-        return LightColors(to_linear(nether_amb), vec3<f32>(0.0));
+        return LightColors(to_linear(pal_nether_ambient()), vec3<f32>(0.0));
     }
     if frame.dimension == 1 {
-        var end_amb = vec3<f32>(0.20, 0.17, 0.25);
-        var end_dir = vec3<f32>(0.30, 0.23, 0.45);
-        if color_scheme == 1u {
-            end_amb = vec3<f32>(0.30, 0.30, 0.35);
-            end_dir = vec3<f32>(0.25, 0.30, 0.30);
-        } else if color_scheme == 2u {
-            end_dir = vec3<f32>(0.12, 0.10, 0.20);
-        } else if color_scheme == 3u {
-            end_amb = vec3<f32>(0.52, 0.31, 0.70);
-        }
-        return LightColors(to_linear(end_amb), to_linear(end_dir));
+        return LightColors(to_linear(pal_end_ambient()), to_linear(pal_end_direct()));
     }
     if frame.dimension != 0 {
-        return LightColors(max(get_min_light(), frame.fog_color), vec3<f32>(0.0));
+        return LightColors(max(get_min_light(), vanilla_color(frame.fog_color)), vec3<f32>(0.0));
     }
 
     let w = time_weights();
     let nv = frame.night_vision * 0.25;
-    var amb_rise = 0.40;
-    var amb_noon = 0.55;
-    var amb_set = 0.45;
-    var amb_night = 0.29;
+    // "Bright Nights" is Softlight's own: a stronger, bluer moon than Mellow's.
+    let amb_night = pal_amb_night() + select(0.0, 0.09, bright_nights);
+    let s_moon = pal_moon() * select(vec3<f32>(1.0), vec3<f32>(1.375, 1.55, 1.64), bright_nights);
 
-    var s_rise = vec3<f32>(0.80, 0.60, 0.40);
-    var s_noon = vec3<f32>(1.20, 1.10, 1.00);
-    var s_set = vec3<f32>(0.80, 0.50, 0.20);
-    var s_moon = vec3<f32>(0.55, 0.62, 0.82);
-
-    if color_scheme == 1u { // Vanilla Plus
-        amb_rise = 0.50; amb_noon = 0.50; amb_set = 0.50; amb_night = 0.34;
-        s_rise = vec3<f32>(0.90, 0.73, 0.50);
-        s_noon = vec3<f32>(1.05, 1.00, 1.00);
-        s_set = vec3<f32>(0.90, 0.73, 0.50);
-        s_moon = vec3<f32>(0.48, 0.52, 0.68);
-    } else if color_scheme == 2u { // Muted
-        amb_noon = 0.50; amb_set = 0.50; amb_night = 0.27;
-        s_rise = vec3<f32>(0.80, 0.55, 0.35);
-        s_noon = vec3<f32>(1.20, 1.10, 0.95);
-        s_set = vec3<f32>(0.80, 0.55, 0.35);
-        s_moon = vec3<f32>(0.36, 0.44, 0.60);
-    } else if color_scheme == 3u { // Pastel
-        amb_rise = 0.70; amb_noon = 0.75; amb_set = 0.75; amb_night = 0.22;
-        s_rise = vec3<f32>(0.86, 0.76, 0.75);
-        s_noon = vec3<f32>(0.97, 0.82, 0.77);
-        s_set = vec3<f32>(0.94, 0.82, 0.93);
-        s_moon = vec3<f32>(0.34, 0.38, 0.62);
-    } else if color_scheme == 4u { // Cool
-        amb_night = 0.29;
-        s_rise = vec3<f32>(0.70, 0.67, 0.60);
-        s_noon = vec3<f32>(1.00, 0.95, 1.00);
-        s_set = vec3<f32>(0.70, 0.67, 0.60);
-        s_moon = vec3<f32>(0.54, 0.62, 0.86);
-    } else if color_scheme == 5u { // Warm
-        amb_noon = 0.65; amb_set = 0.55; amb_night = 0.29;
-    }
-
-    let amb_scalar = amb_rise * w.x + amb_noon * w.y + amb_set * w.z + (amb_night + nv) * w.w;
+    let amb_scalar = pal_amb_sunrise() * w.x + pal_amb_noon() * w.y + pal_amb_sunset() * w.z + (amb_night + nv) * w.w;
     let sun_ambient = to_linear(vec3<f32>(amb_scalar));
 
     let lheight = mellow_lheight();
     var sun_direct = vec3<f32>(0.0);
     if lheight > 0.0 {
-        sun_direct = to_linear(s_rise) * w.x + to_linear(s_noon) * w.y + to_linear(s_set) * w.z;
+        sun_direct = to_linear(pal_sunrise()) * w.x + to_linear(pal_noon()) * w.y + to_linear(pal_sunset()) * w.z;
     } else {
         sun_direct = to_linear(s_moon);
         // Exact MoonPhaseFactor from light_colors.vsh:76-78 using Horizon's frame.moon_phase
@@ -330,7 +487,7 @@ fn mellow_light_colors() -> LightColors {
         let moon_phase_factor = cos(f32(frame.moon_phase) / 8.0 * TAU) * mpi_div2 + (1.0 - mpi_div2);
         sun_direct *= moon_phase_factor;
     }
-    sun_direct *= smoothstep(0.0, select(0.2, 0.12, lheight < 0.0), abs(lheight));
+    sun_direct *= smoothstep(0.0, 0.2, abs(lheight));
 
     let desat = (1.0 - frame.rain * 0.5) * (1.0 - frame.thunder * 0.5);
     let darken = (1.0 - frame.rain * 0.5) * (1.0 - frame.thunder * 0.75);
@@ -340,10 +497,7 @@ fn mellow_light_colors() -> LightColors {
 
 fn get_sun_glare(dist_dot: f32) -> vec3<f32> {
     let w = time_weights();
-    var glare_srgb = vec3<f32>(0.80, 0.45, 0.00);
-    if color_scheme == 1u { glare_srgb = vec3<f32>(0.75, 0.50, 0.00); }
-    else if color_scheme == 2u { glare_srgb = vec3<f32>(0.70, 0.45, 0.00); }
-    let glare_col = to_linear(glare_srgb);
+    let glare_col = to_linear(pal_glare());
     let darken = (1.0 - frame.rain * 0.33) * (1.0 - frame.thunder * 0.75);
     let vis = pow2(w.x + w.z);
     return glare_col * darken * pow2(dist_dot * 0.5 + 0.5) * vis;
@@ -351,33 +505,59 @@ fn get_sun_glare(dist_dot: f32) -> vec3<f32> {
 
 // Mellow's exact get_end_sky (sky.glsl:150-176)
 fn get_mellow_end_sky(dir: vec3<f32>) -> vec3<f32> {
-    let sky_t = to_linear(vec3<f32>(0.15, 0.10, 0.20));
-    let sky_g1 = to_linear(vec3<f32>(0.00, 0.45, 0.25));
-    let sky_g2 = to_linear(vec3<f32>(0.45, 0.30, 0.10));
+    let sky_t = to_linear(pal_end_sky());
+    let sky_g1 = to_linear(pal_end_aurora1());
+    let sky_g2 = to_linear(pal_end_aurora2());
 
     let rot1 = rotate_2d(dir.xz, frame.time * 0.02);
     let rot2 = rotate_2d(dir.xz, -frame.time * 0.007);
     let n1 = fbm_fast_2(rot1 * 160.0);
     let n2 = fbm_fast_2(rot2 * 280.0);
     let vert = 1.0 - abs(dir.y);
-    let sky_g = (sky_g1 * n1 + sky_g2 * n2) * vert;
+    var sky_g = (sky_g1 * n1 + sky_g2 * n2) * vert;
+
+    // The End flash lights the curtains on its side of the sky (sky.glsl:165-169)
+    if frame.end_flash > 0.0 {
+        let flash_dist = distance(dir.xz, frame.end_flash_direction.xz);
+        sky_g *= 1.0 + max(0.0, 5.0 - flash_dist * 8.0) * frame.end_flash;
+    }
 
     var final_col = sky_t + sky_g * fogify(dir.y + 0.2, 0.05);
     final_col *= 1.0 - fogify(max(dir.y + 0.2, 0.0), 0.02);
     return final_col;
 }
 
+// Mellow's procedural night & End sky stars (sky.glsl:87-109, deferred1.fsh:39-43)
+fn get_mellow_stars(dir: vec3<f32>, enabled: bool) -> vec3<f32> {
+    if !enabled || dir.y <= 0.0 || (frame.dimension != 0 && frame.dimension != 1) {
+        return vec3<f32>(0.0);
+    }
+    let w = time_weights();
+    let night_vis = select(1.0, w.w, frame.dimension == 0);
+    if night_vis <= 0.001 {
+        return vec3<f32>(0.0);
+    }
+    let star_coord = dir / (dir.y + length(dir.xz)) + vec3<f32>(frame.time * 0.001, 0.0, 0.0);
+    let star_scale = 512.0;
+    let cell = floor(star_coord.xz * star_scale);
+    let vis = smoothstep(0.0, 0.1, star_coord.y) * night_vis;
+    // Mellow's own random(), so the same stars come out (util.glsl:1-3)
+    let n = fract(sin(dot(cell / star_scale, vec2<f32>(12.9898, 78.233))) * 43758.5453);
+    let s = max(0.0, n - 1.0 + 0.004) * 100.0 * vis * 0.5;
+    return vec3<f32>(0.5) * s;
+}
+
 // Mellow's exact get_sky_main (sky.glsl:79-85, 178-193)
 fn get_mellow_sky(dir: vec3<f32>) -> vec3<f32> {
     if frame.dimension == -1 {
-        let f = frame.fog_color + vec3<f32>(1e-6);
+        let f = vanilla_color(frame.fog_color) + vec3<f32>(1e-6);
         return mix(f, normalize(f), 0.4) / 3.0;
     }
     if frame.dimension == 1 {
         return get_mellow_end_sky(dir);
     }
     if frame.dimension != 0 {
-        return frame.fog_color * mix(1.0, fogify(max(dir.y + 0.2, 0.0), 0.02), 0.7);
+        return vanilla_color(frame.fog_color) * mix(1.0, fogify(max(dir.y + 0.2, 0.0), 0.02), 0.7);
     }
     var pal = mellow_sky_palette();
     let glare = get_sun_glare(dot(dir, frame.sun_direction));
@@ -385,15 +565,20 @@ fn get_mellow_sky(dir: vec3<f32>) -> vec3<f32> {
     return mix(pal.top, pal.ground + glare, fogify(up, 0.03));
 }
 
-fn celestial_local_uv(dir: vec3<f32>, body_dir: vec3<f32>, tilt: f32) -> vec2<f32> {
-    let up_ref = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(body_dir.y) > 0.98);
-    let right = normalize(cross(up_ref, body_dir));
-    let up = cross(body_dir, right);
-    let u = dot(dir, right);
-    let v = dot(dir, up);
-    let c = cos(tilt);
-    let s = sin(tilt);
-    return vec2<f32>(u * c - v * s, u * s + v * c);
+// Into the frame of the sun's tilted path, where Mellow's square sun and moon are axis-aligned (sky.glsl:42-52)
+fn sun_path_space(v: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(v.x, v.y * SUN_PATH_COS - v.z * SUN_PATH_SIN, v.y * SUN_PATH_SIN + v.z * SUN_PATH_COS);
+}
+
+// How far `dir` is from a square body's centre, along and across its path. Mellow compares x, y and z apart, which
+// is this at noon and at the horizon but stretches the square by up to 1.4 between them: here its size holds all day.
+fn square_distance(dir: vec3<f32>, body: vec3<f32>) -> f32 {
+    if dot(dir, body) <= 0.0 {
+        return 2.0;
+    }
+    let d = sun_path_space(dir);
+    let b = sun_path_space(body);
+    return max(abs(d.x * b.y - d.y * b.x), abs(d.z - b.z));
 }
 
 fn get_mellow_sun_moon(dir: vec3<f32>, use_round: bool) -> vec3<f32> {
@@ -401,35 +586,25 @@ fn get_mellow_sun_moon(dir: vec3<f32>, use_round: bool) -> vec3<f32> {
         return vec3<f32>(0.0);
     }
     let sun_color = vec3<f32>(5.0, 3.5, 0.8);
-    let moon_color = vec3<f32>(1.15, 1.65, 2.7);
+    let moon_color = vec3<f32>(1.0, 1.5, 2.5);
     let sun_horizon = select(smoothstep(-0.02, 0.12, frame.sun_direction.y), 1.0, sun_below_horizon);
     let moon_horizon = select(smoothstep(-0.02, 0.12, frame.moon_direction.y), 1.0, sun_below_horizon);
     var sun_col = vec3<f32>(0.0);
     var moon_col = vec3<f32>(0.0);
 
-    // Smooth radial circular halos around the sun and moon (no boxy halo artifacts)
-    let sun_dot = max(dot(dir, frame.sun_direction), 0.0);
-    let moon_dot = max(dot(dir, frame.moon_direction), 0.0);
-    sun_col += vec3<f32>(0.55, 0.34, 0.14) * pow(sun_dot, 48.0);
-    moon_col += vec3<f32>(0.10, 0.16, 0.30) * pow(moon_dot, 64.0);
+    // Softlight's own soft glow around the bodies, off by default: Mellow has none
+    if celestial_glow {
+        sun_col += vec3<f32>(0.55, 0.34, 0.14) * pow(max(dot(dir, frame.sun_direction), 0.0), 48.0);
+        moon_col += vec3<f32>(0.10, 0.16, 0.30) * pow(max(dot(dir, frame.moon_direction), 0.0), 64.0);
+    }
 
     if use_round {
         let d_sun = dot(dir, frame.sun_direction) * 0.5 + 0.5;
         sun_col += sun_color * (1.0 - smoothstep(0.0, 0.0015, 1.0 - d_sun));
         moon_col += moon_color * smoothstep(0.9995, 1.0, 1.0 - d_sun);
     } else {
-        if dot(dir, frame.sun_direction) > 0.85 {
-            let uv_s = celestial_local_uv(dir, frame.sun_direction, SUN_TILT_RAD);
-            let box_s = max(abs(uv_s.x), abs(uv_s.y));
-            sun_col += sun_color * (1.0 - linstep(0.05, 0.068, box_s));
-        }
-        if dot(dir, frame.moon_direction) > 0.85 {
-            let uv_m = celestial_local_uv(dir, frame.moon_direction, SUN_TILT_RAD);
-            let box_m = max(abs(uv_m.x), abs(uv_m.y));
-            let fill = 1.0 - linstep(0.038, 0.046, box_m);
-            let rim = (1.0 - linstep(0.038, 0.046, box_m)) - (1.0 - linstep(0.029, 0.035, box_m));
-            moon_col += moon_color * (fill * 0.42 + max(rim, 0.0) * 1.1);
-        }
+        sun_col += sun_color * (1.0 - linstep(0.05, 0.07, square_distance(dir, frame.sun_direction)));
+        moon_col += moon_color * (1.0 - linstep(0.04, 0.05, square_distance(dir, frame.moon_direction)));
     }
 
     var col = sun_col * sun_horizon + moon_col * moon_horizon;
@@ -520,4 +695,31 @@ fn get_mellow_clouds(dir: vec3<f32>, sky_col_in: vec3<f32>, style: u32, double_l
     sky_col = sky_col * c_layer.a + c_layer.rgb;
 
     return mix(og_color, sky_col, linstep(0.0, 0.2, dir.y) * (0.24 + 0.5));
+}
+
+// Bloom's shrinking step: 13 taps with fixed weights, so bright edges neither flicker nor show a dot pattern
+// (Mellow's blur6x6, bloom.glsl). `texel` is one texel of `t`.
+fn bloom_shrink(t: texture_2d<f32>, s: sampler, uv: vec2<f32>, texel: vec2<f32>) -> vec3<f32> {
+    var c = textureSampleLevel(t, s, uv, 0.0).rgb;
+    for (var i = 0; i < 4; i++) {
+        let corner = vec2<f32>(f32(i & 1) * 2.0 - 1.0, f32(i >> 1u) * 2.0 - 1.0);
+        let side = select(vec2<f32>(corner.x, 0.0), vec2<f32>(0.0, corner.x), i > 1);
+        c += textureSampleLevel(t, s, uv + corner * texel, 0.0).rgb * 0.5;
+        c += textureSampleLevel(t, s, uv + corner * texel * 2.0, 0.0).rgb * 0.125;
+        c += textureSampleLevel(t, s, uv + side * texel * 2.0, 0.0).rgb * 0.25;
+    }
+    return c / 4.5;
+}
+
+// One direction of a Gaussian blur; `sigma` is a vector in uv units.
+fn bloom_blur(t: texture_2d<f32>, s: sampler, uv: vec2<f32>, sigma: vec2<f32>) -> vec3<f32> {
+    var c = textureSampleLevel(t, s, uv, 0.0).rgb;
+    var total = 1.0;
+    for (var i = 1; i <= 8; i++) {
+        let x = f32(i) * 0.32;
+        let w = exp(-0.5 * x * x);
+        c += (textureSampleLevel(t, s, uv + sigma * x, 0.0).rgb + textureSampleLevel(t, s, uv - sigma * x, 0.0).rgb) * w;
+        total += 2.0 * w;
+    }
+    return c / total;
 }

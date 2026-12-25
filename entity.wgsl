@@ -2,8 +2,8 @@ override lm_falloff: f32 = 1.60;
 override colored_lights: bool = true;
 
 fn entity(input: EntityInput) -> Surface {
-    let lm_block = pow(max(input.light.x * 1.06667 - 0.0625, 0.0), 4.0001 - lm_falloff);
-    var lm_sky = max(input.light.y * 1.06667 - 0.0625, 0.0);
+    let lm_block = pow(mellow_lightmap(input.light.x), 4.0001 - lm_falloff);
+    var lm_sky = mellow_lightmap(input.light.y);
     if frame.dimension != 0 {
         lm_sky = 1.0;
     }
@@ -19,21 +19,18 @@ fn entity(input: EntityInput) -> Surface {
         sun_ambient = mix(sun_ambient, mix(sky_gnd, pal.top, ndotu * 0.5 + 0.5), 0.4);
     }
 
-    let ndotl = max(0.0, dot(input.normal, frame.light_direction));
+    // The End's light comes from straight above (lighting.glsl:80-81)
+    let light_dir = select(frame.light_direction, vec3<f32>(0.0, 1.0, 0.0), frame.dimension == 1);
+    let ndotl = max(0.0, dot(input.normal, light_dir));
     let static_sh = smoothstep(0.85, 0.96, lm_sky);
-    var torch_col = to_linear(vec3<f32>(1.0, 0.75, 0.5));
-    if colored_lights {
-        let grid_col = block_light_color(input.position);
-        if grid_col.a > 0.01 {
-            torch_col = mix(torch_col, grid_col.rgb, clamp(grid_col.a, 0.0, 1.0));
-        }
-    }
+    let torch_col = mellow_torch(block_light_color(input.position), colored_lights);
     var light = torch_col * lm_block + mix(get_min_light(), sun_ambient, lm_sky) + sun_direct * ndotl * static_sh + input.colored_light;
     if input.full_light {
         light = vec3<f32>(1.0);
     }
 
-    var color = input.albedo.rgb * input.tint.rgb * input.shade * light;
-    color = mix(color, input.overlay.rgb, input.overlay.a);
+    // Mellow turns vanilla's directional shade off (oldLighting=false) and lights the hurt flash with the surface
+    let base = mix(input.albedo.rgb * input.tint.rgb, input.overlay.rgb, input.overlay.a);
+    let color = base * light;
     return Surface(vec4<f32>(color, input.albedo.a * input.tint.a));
 }

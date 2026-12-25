@@ -4,33 +4,14 @@ override aurora: bool = true;
 override shader_stars: bool = true;
 override round_sun: bool = false;
 
-// Mellow's procedural night & End sky stars (sky.glsl:87-109, deferred1.fsh:39-43)
-fn get_mellow_stars(dir: vec3<f32>) -> vec3<f32> {
-    if !shader_stars || dir.y <= 0.0 || (frame.dimension != 0 && frame.dimension != 1) {
-        return vec3<f32>(0.0);
-    }
-    let w = time_weights();
-    let night_vis = select(1.0, w.w * (1.0 - frame.rain), frame.dimension == 0);
-    if night_vis <= 0.001 {
-        return vec3<f32>(0.0);
-    }
-    let star_coord = dir / (dir.y + length(dir.xz)) + vec3<f32>(frame.time * 0.001, 0.0, 0.0);
-    let star_scale = 512.0;
-    let cell = floor(star_coord.xz * star_scale);
-    let vis = smoothstep(0.0, 0.1, star_coord.y) * night_vis;
-    let n = hash21(cell);
-    let s = max(0.0, n - 1.0 + 0.004) * 100.0 * vis * 0.5;
-    return vec3<f32>(0.5) * s;
-}
-
 // Mellow's exact get_aurora using water.png (sky.glsl:111-148)
 fn get_mellow_aurora(dir: vec3<f32>) -> vec3<f32> {
     if !aurora || dir.y <= 0.01 || frame.dimension != 0 {
         return vec3<f32>(0.0);
     }
     let w = time_weights();
-    let cold_biome = clamp((0.25 - frame.temperature) * 4.0, 0.0, 1.0);
-    let aurora_strength = 0.2 * w.w * cold_biome * (1.0 - frame.rain);
+    let cold_biome = select(0.0, 1.0, frame.precipitation == 2u); // where it snows, as precipitationSmooth
+    let aurora_strength = 0.2 * w.w * cold_biome;
     if aurora_strength <= 0.01 {
         return vec3<f32>(0.0);
     }
@@ -39,7 +20,7 @@ fn get_mellow_aurora(dir: vec3<f32>) -> vec3<f32> {
     let color_bottom = pow(vec3<f32>(122.0, 255.0, 28.0) / 255.0, vec3<f32>(2.2));
 
     let plane_bottom = 10.0;
-    let plane_top = 50.0;
+    let plane_top = 13.0; // 10 + AURORA_HEIGHT (3.0)
     let start_pos = (plane_bottom / dir.y) * dir;
     let end_pos = (plane_top / dir.y) * dir;
     let step_vec = (end_pos - start_pos) * 0.5;
@@ -62,12 +43,7 @@ fn sky(input: SkyInput) -> vec4<f32> {
     let dir = normalize(input.direction);
     var col = get_mellow_sky(dir);
 
-    if frame.dimension == 1 {
-        if dir.y > 0.0 {
-            col += get_mellow_stars(dir);
-        }
-        return vec4<f32>(col, 1.0);
-    }
+    // Horizon runs this stage for the Overworld's sky only: the fog pass draws the End's and the Nether's.
     if frame.dimension != 0 {
         return vec4<f32>(col, 1.0);
     }
@@ -80,7 +56,7 @@ fn sky(input: SkyInput) -> vec4<f32> {
     col += get_mellow_sun_moon(dir, round_sun);
 
     if dir.y > 0.0 {
-        col += get_mellow_stars(dir);
+        col += get_mellow_stars(dir, shader_stars);
         col = get_mellow_clouds(dir, col, cloud_style, double_clouds);
         col += get_mellow_aurora(dir);
     }

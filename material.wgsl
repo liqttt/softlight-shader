@@ -54,7 +54,7 @@ fn mellow_water_fog(screen_uv: vec2<f32>, water_pos: vec3<f32>) -> f32 {
     let size = vec2<f32>(textureDimensions(opaque_depth));
     let texel = vec2<i32>(clamp(screen_uv * size, vec2<f32>(0.0), size - 1.0));
     let op_d = textureLoad(opaque_depth, texel, 0);
-    let terrain_dist = select(frame.far, length(world_from_screen(screen_uv, op_d)), op_d > 0.0);
+    let terrain_dist = select(frame.render_distance, length(world_from_screen(screen_uv, op_d)), op_d > 0.0);
     let water_dist = length(water_pos);
     return smoothstep(0.0, 48.0, max(terrain_dist - water_dist, 0.0)) * water_fog;
 }
@@ -79,7 +79,7 @@ fn screen_occludes_dir(origin: vec3<f32>, dir: vec3<f32>) -> bool {
     if dir.y <= -0.02 {
         return true;
     }
-    let sample_world = origin + dir * max(frame.far * 0.45, 64.0);
+    let sample_world = origin + dir * max(frame.render_distance * 0.45, 64.0);
     let view_pos = frame.view * vec4<f32>(sample_world, 1.0);
     let clip = frame.projection * view_pos;
     if clip.w <= 0.0 {
@@ -105,7 +105,7 @@ fn mellow_sky_reflection(refl_dir: vec3<f32>, wny: f32, fresnel: f32, skylight: 
         return vec3<f32>(0.0);
     }
     if frame.dimension != 0 {
-        return frame.fog_color * skylight;
+        return vanilla_color(frame.fog_color) * skylight;
     }
     var pal = mellow_sky_palette();
     let sun_glare = get_sun_glare(dot(refl_dir, frame.sun_direction)) * sun_vis;
@@ -136,7 +136,7 @@ fn mellow_get_reflection(pos: vec3<f32>, view_dir: vec3<f32>, water_normal: vec3
     let d_size = vec2<f32>(textureDimensions(opaque_depth));
     let c_size = vec2<f32>(textureDimensions(opaque_color));
 
-    let step_dists = array<f32, 6>(8.0, 18.0, 36.0, 65.0, 110.0, max(frame.far * 0.35, 140.0));
+    let step_dists = array<f32, 6>(8.0, 18.0, 36.0, 65.0, 110.0, max(frame.render_distance * 0.35, 140.0));
     for (var i = 0; i < 6; i++) {
         let sample_world = pos + refl_dir * step_dists[i];
         let view_pos = frame.view * vec4<f32>(sample_world, 1.0);
@@ -225,26 +225,27 @@ fn material(input: MaterialInput) -> Surface {
         return Surface(vec4<f32>(portal_col, 1.0));
     }
 
-    var lm_block = pow(max(input.light.x * 1.06667 - 0.0625, 0.0), 4.0001 - lm_falloff);
+    var lm_block = pow(mellow_lightmap(input.light.x), 4.0001 - lm_falloff);
     if lm_flicker {
         let flicker = textureSampleLevel(noisetex, noisetex_sampler, vec2<f32>(frame.time / 6.0, 0.0), 0.0).r;
         lm_block *= (1.0 - 0.33) + flicker * 0.33;
     }
-    var lm_sky = max(input.light.y * 1.06667 - 0.0625, 0.0);
+    var lm_sky = mellow_lightmap(input.light.y);
     if frame.dimension != 0 {
         lm_sky = 1.0;
     }
 
     // Mellow CHECK_GRASS_NORMALS (gbuffers.vsh:39-44): materials 10003..10006 (ids 2, 3, 4, 5) use UP normal,
-    // and 10004/10005 (ids 2, 4) darken Normal by 0.5 on the bottom half!
+    // and 10004/10005 (ids 2, 4) darken Normal by 0.5 at the bottom.
     var flat_normal = input.normal;
     var normal_scale = 1.0;
     let is_foliage_quad = input.material >= 2u && input.material <= 5u;
     if is_foliage_quad {
         flat_normal = vec3<f32>(0.0, 1.0, 0.0);
         if input.material == 2u || input.material == 4u {
-            let frac_y = fract(input.position.y + frame.camera_position.y);
-            normal_scale = select(1.0, 0.5, frac_y < 0.5);
+            // Mellow halves the normal at the bottom vertices, so it eases up the plant
+            let frac_y = fract(input.position.y + frame.camera_position.y - 0.001);
+            normal_scale = mix(0.5, 1.0, frac_y);
         }
     }
 
@@ -322,18 +323,10 @@ fn material(input: MaterialInput) -> Surface {
     ndotl = max(0.0, ndotl);
 
     // Mellow TorchColor & Colored Block Lights (soul_torch, redstone, sea_lantern, etc.)
-    var torch_col = to_linear(vec3<f32>(1.0, 0.75, 0.5));
-    if colored_lights {
-        let grid_col = block_light_color(input.position);
-        if grid_col.a > 0.01 {
-            torch_col = mix(torch_col, grid_col.rgb, clamp(grid_col.a, 0.0, 1.0));
-        }
-    }
+    let torch_col = mellow_torch(block_light_color(input.position), colored_lights);
     var light_final = torch_col * lm_block + mix(get_min_light(), sun_ambient * pack_ao, lm_sky) + input.colored_light;
     if pbr_specular && emissiveness > 0.0 {
         light_final += vec3<f32>(emissiveness);
-    } else if input.emission > 0.0 {
-        light_final += vec3<f32>(input.emission * 0.85);
     }
     if frame.dimension == 0 || frame.dimension == 1 {
         light_final += sun_direct * ndotl * shadow;

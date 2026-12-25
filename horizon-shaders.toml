@@ -1,7 +1,7 @@
 schema = 1
 id = "softlight"
 name = "Softlight"
-version = "2.3.2"
+version = "2.4.1"
 api = "0.2"
 description = "Complete 1:1 native Horizon Shader API 0.2 port of Mellow Shader v3.5 (MIT/Apache-2.0, original by TheCMK): all 6 color schemes, 8 tonemap operators, flat & wispy clouds, aurora, stars, rainbows, atmospheric & border fog, waving foliage & water, puddles, LabPBR, colored lights, weather, bloom, CAS, and Purkinje."
 authors = ["TheCMK (original Mellow)", "Horizon Port"]
@@ -10,6 +10,7 @@ shared = ["common.wgsl"]
 
 [frame]
 fog = "pack"
+blend = "linear"  # Mellow blends glass and water in linear light
 
 [shadow]
 resolution = 1024
@@ -23,6 +24,7 @@ clouds = false
 sun = false
 moon = false
 stars = false
+sun_path_rotation = -30.0  # Mellow's SUN_PATH_ROTATION
 
 [vertex]
 file = "vertex.wgsl"
@@ -43,6 +45,42 @@ name = "Mellow Weather"
 [[post]]
 file = "post/sky_clouds_fog.wgsl"
 name = "Fog, Rainbows & SSAO"
+
+[[post]]
+file = "post/bloom_half.wgsl"
+name = "Bloom blur"
+output = "bloom_half"
+scale = 0.5
+
+[[post]]
+file = "post/bloom_small.wgsl"
+name = "Bloom blur"
+output = "bloom_small"
+scale = 0.25
+
+[[post]]
+file = "post/bloom_mid_x.wgsl"
+name = "Bloom blur"
+output = "bloom_mid_x"
+scale = 0.25
+
+[[post]]
+file = "post/bloom_mid.wgsl"
+name = "Bloom blur"
+output = "bloom_mid"
+scale = 0.25
+
+[[post]]
+file = "post/bloom_wide_x.wgsl"
+name = "Bloom blur"
+output = "bloom_wide_x"
+scale = 0.25
+
+[[post]]
+file = "post/bloom_wide.wgsl"
+name = "Bloom blur"
+output = "bloom_wide"
+scale = 0.25
 
 [[post]]
 file = "post/bloom.wgsl"
@@ -176,9 +214,9 @@ blocks = ["end_portal", "end_gateway"]
 color = [1.0, 0.05, 0.05]
 blocks = ["redstone_torch", "redstone_wall_torch", "redstone_ore:lit=true", "deepslate_redstone_ore:lit=true"]
 
-# 10022 Orange: hsv(0.07, 0.7, 1.0) -> rgb(1.0, 0.594, 0.3)
+# 10022 Orange: Mellow's torch colour itself, so plain torches look as they do in Mellow's default (coloured lights off)
 [[lights]]
-color = [1.0, 0.60, 0.30]
+color = [1.0, 0.75, 0.50]
 blocks = ["torch", "wall_torch", "lantern", "jack_o_lantern", "fire", "campfire", "lava", "magma_block", "cave_vines", "cave_vines_plant"]
 
 # 10023 Yellow: hsv(0.10, 0.5, 0.8) -> rgb(0.8, 0.64, 0.4)
@@ -239,7 +277,7 @@ items = [
     "puddles",
     "puddle_coverage",
     "moon_phase_influence",
-    ""
+    "bright_nights"
 ]
 
 [[pages]]
@@ -267,7 +305,7 @@ items = [
     "rainbows",
     "round_sun",
     "sun_below_horizon",
-    ""
+    "celestial_glow"
 ]
 
 [[pages]]
@@ -324,7 +362,7 @@ items = [
     ""
 ]
 
-# Options (all defaults match Mellow v3.5 verbatim)
+# Options. Defaults match Mellow v3.5, but for two: colored_lights is on and water_mode is Solid (Mellow: off, Tinted)
 [[options]]
 id = "color_scheme"
 name = "Color Scheme"
@@ -408,6 +446,13 @@ max = 1.0
 step = 0.10
 
 [[options]]
+id = "bright_nights"
+name = "Bright Nights"
+description = "A stronger, bluer moonlight than Mellow's (the look of Softlight 2.3)."
+type = "bool"
+default = false
+
+[[options]]
 id = "border_fog"
 name = "Border Fog"
 description = "Smoothly fades distant terrain into the sky at the render distance edge."
@@ -488,6 +533,13 @@ default = false
 id = "sun_below_horizon"
 name = "Sun Below Horizon"
 description = "Show the sun and moon when below the horizon."
+type = "bool"
+default = false
+
+[[options]]
+id = "celestial_glow"
+name = "Sun and Moon Glow"
+description = "A soft round glow around the sun and moon (the look of Softlight 2.3)."
 type = "bool"
 default = false
 

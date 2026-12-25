@@ -1,6 +1,7 @@
 override border_fog: bool = true;
 override atm_fog: f32 = 0.25;
 override end_fog: bool = true;
+override shader_stars: bool = true;
 override rainbows: bool = true;
 override ssao: bool = false;
 override outline: bool = false;
@@ -10,7 +11,7 @@ fn mellow_tint_underwater(final_color: vec3<f32>) -> vec3<f32> {
     if frame.eye_in == 1u {
         let ws = mellow_water_scheme();
         var water_col = to_linear(ws.rgb_srgb);
-        water_col = mix_preserve_c1lum(water_col, frame.fog_color, ws.biome_contrib);
+        water_col = mix_preserve_c1lum(water_col, pow(frame.fog_color, vec3<f32>(1.0 / 2.2)), ws.biome_contrib);
         return mix_preserve_c1lum(final_color, water_col, 1.0) * 0.25;
     }
     return final_color;
@@ -75,7 +76,7 @@ fn apply_mellow_outline(color: vec3<f32>, uv: vec2<f32>, dist: f32) -> vec3<f32>
     return color;
 }
 
-// Mellow's screen-space ambient occlusion (ssao.glsl:12-42, SSAO_STRENGTH = 0.7, SSAO_SCALE = 2.0)
+// Mellow's screen-space ambient occlusion (ssao.glsl:12-42, SSAO_STRENGTH = 0.3)
 fn apply_mellow_ssao(color: vec3<f32>, uv: vec2<f32>, dist: f32, pixel: vec2<f32>) -> vec3<f32> {
     if !ssao {
         return color;
@@ -93,14 +94,32 @@ fn apply_mellow_ssao(color: vec3<f32>, uv: vec2<f32>, dist: f32, pixel: vec2<f32
             occ += step(0.08, diff) * clamp(2.0 - diff, 0.0, 1.0);
         }
     }
-    return color * (1.0 - (occ / 6.0) * 0.7);
+    return color * (1.0 - (occ / 6.0) * 0.3);
+}
+
+// Horizon draws vanilla's sky in the End and only its fog colour in the Nether, not the [sky] stage, so those skies
+// are drawn here, over the pixels nothing solid covers. What was blended over vanilla's sky without writing depth
+// (particles, beams) is brighter than it: that light is kept. The End flash's own quad is not, as in Mellow.
+fn replace_sky(picture: vec3<f32>, sky_col: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
+    let vanilla = max(frame.fog_color, vec3<f32>(0.02));
+    var kept = max(picture - vanilla, vec3<f32>(0.0));
+    if frame.end_flash > 0.0 {
+        kept *= 1.0 - smoothstep(0.70, 0.76, dot(dir, frame.end_flash_direction));
+    }
+    var out = sky_col + kept;
+    if frame.dimension == 1 {
+        out += get_mellow_stars(dir, shader_stars);
+    }
+    return out;
 }
 
 fn post(input: PostInput) -> vec4<f32> {
     let pos = view_position(input.uv, input.depth);
     let dir = normalize(pos);
     let is_sky = input.depth == 0.0;
-    let dist = select(length(pos), frame.far, is_sky);
+    // Mellow's `furthest` is the render distance; `frame.far` is Horizon's far plane, well beyond it.
+    let furthest = max(frame.render_distance, 16.0);
+    let dist = select(length(pos), furthest, is_sky);
     var color = input.color.rgb;
 
     if !is_sky {
@@ -108,11 +127,15 @@ fn post(input: PostInput) -> vec4<f32> {
         color = apply_mellow_outline(color, input.uv, dist);
     }
 
-    let sky_col = get_mellow_sky(dir);
+    let sky_col = get_mellow_sky(dir) + (ign(input.pixel) - 0.5) / 255.0;
+
+    if is_sky && frame.dimension != 0 {
+        color = replace_sky(color, sky_col, dir);
+    }
 
     // 1. Mellow get_border_fog (fog.glsl:16-35, BORDER_FOG_FALLOFF = 3, BORDER_FOG_STRENGTH = 1.0)
     if border_fog && !is_sky {
-        var fog_end = max(frame.far, 16.0);
+        var fog_end = furthest;
         if frame.dimension == -1 {
             fog_end = min(fog_end, frame.fog_environment.y + 16.0);
         }
@@ -136,15 +159,14 @@ fn post(input: PostInput) -> vec4<f32> {
 
         if fog_amount > 1e-5 {
             let height = select(
-                pos.y * min(frame.far, dist) / max(dist, 0.001) + frame.camera_position.y,
+                pos.y * min(furthest, dist) / max(dist, 0.001) + frame.camera_position.y,
                 (dir.y + 1.7) * 50.0,
                 is_sky
             );
             let height_falloff = select(1.0 - linstep(60.0, 100.0, height), 1.0, frame.eye_in == 1u);
             var density = 0.12 + height_falloff * 0.15;
 
-            let raw_boost = max(0.0, (frame.far - frame.fog_render.y) / max(frame.far, 1.0)) * 10.0;
-            let fog_boost = select(0.0, max(raw_boost, 1.8), frame.eye_in == 0u);
+            let fog_boost = select(0.0, max(0.0, furthest - frame.fog_render.y) / furthest * 10.0, frame.eye_in == 0u);
 
             density *= fog_amount + fog_boost;
             density *= select(atm_fog, 0.25, frame.eye_in == 1u);
@@ -186,7 +208,7 @@ fn post(input: PostInput) -> vec4<f32> {
     if end_fog && frame.dimension == 1 {
         let d_end = min(dist / 32.0, 1.0);
         let d_curve = 1.0 - exp(-3.0 * d_end) + 0.0497;
-        let world_h = select(pos.y, dir.y * frame.far, is_sky) + frame.camera_position.y;
+        let world_h = select(pos.y, dir.y * furthest, is_sky) + frame.camera_position.y;
         let h_lower = 30.0 + max(0.0, -world_h);
         let h_falloff = 1.0 - smoothstep(h_lower, h_lower + 10.0, world_h);
         color *= 1.0 - clamp(d_curve * h_falloff, 0.0, 1.0);
@@ -205,7 +227,7 @@ fn post(input: PostInput) -> vec4<f32> {
     }
 
     // 5. Mellow get_rainbow (deferred1.fsh:69)
-    let player_pos = select(pos, dir * frame.far, is_sky);
+    let player_pos = select(pos, dir * furthest, is_sky);
     color += get_mellow_rainbow(player_pos, dir);
 
     return vec4<f32>(color, 1.0);
